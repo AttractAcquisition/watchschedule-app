@@ -111,19 +111,19 @@ export function WatchCalendar({
     [data.assignments, data.scheduledDates],
   )
   const lanes = data.lanes
-  // C3 — who is on booked leave each day. The legend has always promised a 🌙
-  // marker; until 28 Nov 2026 the leave was loaded but never drawn, so a captain
-  // could not see on the calendar that a period had registered.
-  const awayOn = useMemo(() => {
-    const names = (ids: string[]) => ids.map((id) => data.crewById.get(id)?.full_name ?? 'Crew').sort()
+  // C3 — booked leave on the calendar. (28 Nov 2026, second pass.) A moon on
+  // EVERY day someone was away turned a month-long leave into a month of moons
+  // that read as "everyone is on leave" and never said who. Leave is now shown
+  // as one line under the lane names — who, and from when to when — plus the
+  // person's name on the day their leave starts. Every day of the leave is
+  // still in the line; nothing is dropped.
+  const leaveStartsOn = useMemo(() => {
     const byDate = new Map<string, string[]>()
     for (const l of data.leave) {
-      for (let d = parseISO(l.start_date); fmt(d) <= l.end_date; d = addDays(d, 1)) {
-        const key = fmt(d)
-        byDate.set(key, [...(byDate.get(key) ?? []), l.crew_member_id])
-      }
+      const name = shortName(data.crewById.get(l.crew_member_id)?.full_name ?? 'Crew')
+      byDate.set(l.start_date, [...(byDate.get(l.start_date) ?? []), name].sort())
     }
-    return (date: string) => names([...new Set(byDate.get(date) ?? [])])
+    return (date: string) => byDate.get(date) ?? []
   }, [data.leave, data.crewById])
 
   // The Today control must always show the real current week/month. An expired
@@ -198,12 +198,33 @@ export function WatchCalendar({
   const weeks: Date[][] = []
   for (let i = 0; i < allDays.length; i += 7) weeks.push(allDays.slice(i, i + 7))
   const todayInGrid = allDays.some((d) => isToday(d))
+  // Every booked leave that touches the weeks on screen, earliest first.
+  const gridFrom = fmt(gridStart), gridTo = fmt(gridEnd)
+  const leaveOnScreen = data.leave
+    .filter((l) => l.start_date <= gridTo && l.end_date >= gridFrom)
+    .map((l) => ({ ...l, full: data.crewById.get(l.crew_member_id)?.full_name ?? 'Crew' }))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.full.localeCompare(b.full))
+  const leaveRange = (start: string, end: string) => {
+    const s = parseISO(start), e = parseISO(end)
+    const sameYear = s.getFullYear() === e.getFullYear()
+    return start === end ? format(s, 'd MMM') : `${format(s, sameYear ? 'd MMM' : 'd MMM yyyy')} – ${format(e, sameYear ? 'd MMM' : 'd MMM yyyy')}`
+  }
   const denseMonth = lanes.length >= 3
 
   return (
     <section className={`rounded-ws-md border border-ws-line bg-ws-steel shadow-ws-md ${denseMonth ? 'p-ws-4' : 'p-ws-5'}`}>
       {header(format(monthAnchor, 'MMMM yyyy'))}
       <p className="mt-ws-1 text-ws-xs text-ws-text-faint">{lanes.map(l => l.label + (l.departments?.length ? ': ' + l.departments.join(' / ') : '')).join(' · ')}</p>
+      {leaveOnScreen.length > 0 && (
+        <p className="mt-ws-1 flex flex-wrap items-baseline gap-x-ws-2 text-ws-xs text-ws-text-muted" aria-label="Crew on leave in these weeks">
+          <span className="text-ws-seagreen">🌙 On leave:</span>
+          {leaveOnScreen.map((l, i) => (
+            <span key={l.id} title={l.full} className="font-mono">
+              <span className="text-ws-text">{shortName(l.full)}</span> {leaveRange(l.start_date, l.end_date)}{i < leaveOnScreen.length - 1 ? ' ·' : ''}
+            </span>
+          ))}
+        </p>
+      )}
       {coverageNotice && <CoverageNotice text={coverageNotice} onDismiss={onDismissCoverageWarning} dismissing={dismissingCoverageWarning} />}
       <div className={`grid grid-cols-7 font-mono text-ws-xs uppercase tracking-ws-wide text-ws-text-muted ${denseMonth ? 'mt-ws-3 gap-px' : 'mt-ws-4 gap-ws-1'}`}>
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="px-ws-1 text-center">{d}</div>)}
@@ -217,7 +238,7 @@ export function WatchCalendar({
                 const inMonth = d.getMonth() === monthAnchor.getMonth()
                 return (
                   <div key={fmt(d)} className={`rounded-ws-sm ${inMonth ? '' : 'opacity-40'}`}>
-                    <DayHeader date={d} away={awayOn(fmt(d))} />
+                    <DayHeader date={d} leaving={leaveStartsOn(fmt(d))} />
                     <div className="space-y-px p-ws-1">
                       {lanes.map((lane) => <Cell key={lane.id} data={data} lane={lane} date={d} scheduled={scheduled} byKey={byKey} todayISO={today} compact dense={denseMonth} onEdit={onEdit} />)}
                     </div>
@@ -233,19 +254,19 @@ export function WatchCalendar({
   )
 }
 
-function DayHeader({ date, away }: { date: Date; away: string[] }) {
+function DayHeader({ date, leaving }: { date: Date; leaving: string[] }) {
   return (
     <div className="flex items-center justify-between gap-ws-1 px-ws-1 pt-ws-1 font-mono text-ws-xs text-ws-text-faint">
-      {away.length ? (
+      {leaving.length ? (
         <span
-          className="flex min-w-0 items-center text-ws-seagreen"
-          title={`On leave: ${away.join(', ')}`}
-          aria-label={`${format(date, 'd MMMM')}: on leave — ${away.join(', ')}`}
+          className="min-w-0 truncate text-[10px] text-ws-seagreen"
+          title={`Leave starts: ${leaving.join(', ')}`}
+          aria-label={`${format(date, 'd MMMM')}: leave starts — ${leaving.join(', ')}`}
         >
-          🌙
+          🌙 {leaving.length === 1 ? leaving[0] : `${leaving.length} away`}
         </span>
       ) : <span />}
-      <span>{format(date, 'd')}</span>
+      <span className="shrink-0">{format(date, 'd')}</span>
     </div>
   )
 }
@@ -266,7 +287,7 @@ function Legend({ compact = false, editable = false }: { compact?: boolean; edit
       <span className="flex items-center gap-ws-2"><span className="inline-block h-3 w-3 rounded-ws-sm bg-ws-navy" /> Weekend (separate rotation)</span>
       <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-alert">⚠</span> Gap — no eligible crew</span>
       <span className="flex items-center gap-ws-2"><span className="font-mono italic text-ws-text-muted">Paused</span> Charter (rotation resumes after)</span>
-      <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-seagreen">🌙</span> On leave — hover for who (standing preserved)</span>
+      <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-seagreen">🌙</span> Leave starts — full dates listed above the calendar (standing preserved)</span>
       {editable && <span className="flex items-center gap-ws-2"><span className="inline-block h-3 w-3 rounded-ws-sm bg-ws-steel-2 ring-1 ring-inset ring-ws-gold-dim" /> Changed by hand — click any day to reassign, or a past day to record who stood it</span>}
     </div>
   )
