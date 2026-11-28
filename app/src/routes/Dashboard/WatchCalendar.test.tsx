@@ -19,7 +19,7 @@ const data = {
     { id: 'l1', crew_member_id: 's', start_date: '2026-11-02', end_date: '2026-12-02' },
     { id: 'l2', crew_member_id: 'a', start_date: '2026-12-15', end_date: '2027-03-15' },
   ],
-  settingsUpdatedAt: null, plannedStart: null, calendarCleared: false, hasPriorRota: false,
+  settingsUpdatedAt: null, plannedStart: null, calendarCleared: false,
 } as unknown as DashboardData
 
 describe('WatchCalendar leave', () => {
@@ -41,5 +41,20 @@ describe('WatchCalendar leave', () => {
   it('shows nothing when nobody is on leave in the weeks shown', () => {
     render(<WatchCalendar data={{ ...data, leave: [] } as DashboardData} />)
     expect(screen.queryAllByLabelText(/leave starts/)).toHaveLength(0)
+  })
+})
+
+describe('WatchCalendar coverage notice', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-28T12:00:00Z')) })
+  afterEach(() => vi.useRealTimers())
+
+  it('says nothing about a schedule planned ahead (the "starts in N days" banner was removed)', () => {
+    render(<WatchCalendar data={{ ...data, schedule: { ...data.schedule!, start_date: '2026-12-01', end_date: '2026-12-31' } }} />)
+    expect(screen.queryByText(/days away|starts 1 Dec/i)).toBeNull()
+  })
+
+  it('still tells the captain when the schedule has run out', () => {
+    render(<WatchCalendar data={{ ...data, schedule: { ...data.schedule!, start_date: '2026-10-01', end_date: '2026-10-31' } }} />)
+    expect(screen.getByText(/Regenerate to cover today/)).toBeInTheDocument()
   })
 })

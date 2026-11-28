@@ -196,9 +196,8 @@ Top bar (`branding.md`), then two primary regions plus actions.
   - **Schedule history** (additions.md A2) — a read-only "History" action that opens a list of past **generated** schedules for the vessel (ordered by `generated_at`, most recent first, with a derived version index `v1, v2, …` and the current one marked). Each entry is openable read-only to view that version's assignments (the historical `watch_assignments` persist intact — regeneration flips `is_current=false`, never deletes). Reads via the existing SELECT-only vessel-scoped RLS — **no schema change, no new policy, no approval/lock lifecycle** (the audit confirmed none exists; schedules are generated, not approved). **No** editing, regenerate-from-history, or revert/restore.
 - **Edge states:** no schedule yet (shouldn't happen post-onboarding) -> invite generation.
 - **A current schedule that has not started yet** (26 October 2026 — possible once a window may be planned ahead, `schedule.md` §5.1). This is a planned state, **not** an error, and must read differently from an *expired* schedule:
-  - Copy distinguishes the two: a future window says "Watch schedule starts `<date>`" (with how far off it is); a window that has ended keeps today's "Current schedule covered `<range>` — regenerate to cover today."
+  - Only an ended window raises a notice: "Current schedule covered `<range>` — regenerate to cover today." A future window raises **none** (28 November 2026 — the "Watch schedule starts `<date>` — N days away" banner was removed at the owner's request; the calendar itself shows the earlier rota up to the start date).
   - **The superseded rota stays on the calendar.** The previous schedule's rows persist (`is_current = false`), so the dashboard shows them for dates the planned window does not cover. Planning December in October must never blank out November's rota. See **§4.5a** — this is one case of the general rule, not a special case of its own.
-  - The calendar states which days come from the previous rota.
 
 #### §4.5a The calendar reads every generation, not just the current one (24 November 2026)
 
