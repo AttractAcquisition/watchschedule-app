@@ -9,6 +9,7 @@ import { queryClient } from '../../lib/queryClient'
 import { useAuth } from '../../auth/AuthGate'
 import { profileQueryKey } from '../../auth/useProfile'
 import WatchSettingsForm from '../Settings/WatchSettingsForm'
+import { WatchModePicker } from '../Settings/WatchModePicker'
 
 export default function StepSettings() {
   const { session } = useAuth()
@@ -30,6 +31,11 @@ export default function StepSettings() {
         These are the same settings you'll find on the Settings page later — set them once.
       </p>
       {error && <p role="alert" className="mb-ws-4 text-ws-sm text-ws-alert">{error}</p>}
+      {/* Free since 28 Nov 2026 — the watch mode is chosen here, before lanes. */}
+      <div className="mb-ws-5">
+        <p className="mb-ws-2 text-ws-sm font-medium text-ws-text">Watch mode <span className="font-normal text-ws-text-muted">— all free; switch any time in Settings</span></p>
+        <WatchModePicker compact />
+      </div>
       <WatchSettingsForm onSaved={advanceToGenerate} submitLabel="Confirm settings & continue" />
     </div>
   )

@@ -28,7 +28,9 @@ export default function StepGenerate() {
   const navigate = useNavigate()
   const userId = session?.user?.id
   const vesselId = profile?.vessel_id ?? undefined
-  const isMultiLane = profile?.product_tier === 'dual' || profile?.product_tier === 'triple'
+  // 28 Nov 2026: every watch mode is free with every feature, so past-schedule
+  // import is offered to Solo too (it used to be Dual/Triple only).
+  const offerHistoryImport = true
 
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +43,7 @@ export default function StepGenerate() {
   // crew_id -> name, to render the seed summary readably
   const { data: crewNames } = useQuery({
     queryKey: ['crew_names', vesselId],
-    enabled: !!vesselId && isMultiLane,
+    enabled: !!vesselId && offerHistoryImport,
     queryFn: async () => {
       const { data } = await supabase.from('crew_members').select('id,full_name').eq('vessel_id', vesselId!)
       return new Map((data ?? []).map((c) => [c.id, c.full_name]))
@@ -102,7 +104,7 @@ export default function StepGenerate() {
       </p>
 
       {/* Past-schedule uploader — Dual/Triple only */}
-      {isMultiLane && (
+      {offerHistoryImport && (
         <section className="mt-ws-5 rounded-ws-md border border-ws-line bg-ws-steel-2 p-ws-5">
           <p className="ws-eyebrow">— Optional · Seed fairness</p>
           <h3 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Upload past schedules</h3>

@@ -93,7 +93,7 @@ export function AccountProfileForm() {
       <div className="flex gap-ws-3"><button disabled={saving} className={authButton}>{saving ? 'Saving…' : 'Save profile'}</button><button type="button" disabled={saving} onClick={() => { setEditing(false); setError('') }} className="text-ws-sm text-ws-text-muted">Cancel</button></div>
     </form>}
     {emailOpen && <form onSubmit={changeEmail} noValidate aria-label="Change login email" className="mt-ws-4 space-y-ws-3 border-t border-ws-line pt-ws-4">
-      <p className="text-ws-sm text-ws-text-muted">This changes your sign-in address after confirmation. It does not change a separate Stripe billing contact.</p>
+      <p className="text-ws-sm text-ws-text-muted">This changes your sign-in address once you confirm it from the new inbox.</p>
       <label className="block text-ws-sm text-ws-text-muted">New login email<input type="email" autoComplete="email" required value={newEmail} onChange={e => setNewEmail(e.target.value)} disabled={saving} className={`mt-ws-1 ${authInput}`} /></label>
       <button disabled={saving} className={authButton}>{saving ? 'Requesting…' : 'Request email change'}</button>
     </form>}

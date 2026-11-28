@@ -6,13 +6,27 @@
 // cited schedule data — dates / initials / scores) stays mono/gold, matching the
 // previous backtick behaviour. Kept in its own module so it is unit-testable in
 // isolation (renders without pulling the Supabase client).
+//
+// 28 Nov 2026: remark-gfm, so tables render as tables. Without it the assistant's
+// "| Date | Crew |" replies arrived as raw pipes. remark-gfm only extends the
+// markdown PARSER (tables, strikethrough, task lists, autolinks); it adds no raw-
+// HTML path, so the no-injection guarantee above is unchanged. Wide tables scroll
+// inside the bubble rather than widening the page.
 import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 export function ChatMarkdown({ text }: { text: string }) {
   return (
     <div className="space-y-ws-2 text-ws-sm leading-ws-normal text-ws-text">
       <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
         components={{
+          table: ({ children }) => <div className="-mx-ws-1 overflow-x-auto"><table className="w-full border-collapse text-left text-ws-xs">{children}</table></div>,
+          thead: ({ children }) => <thead className="border-b border-ws-line-strong">{children}</thead>,
+          tr: ({ children }) => <tr className="border-b border-ws-line-faint last:border-b-0">{children}</tr>,
+          th: ({ children }) => <th className="whitespace-nowrap px-ws-2 py-ws-1 font-mono text-[10px] font-medium uppercase tracking-ws-wide text-ws-text-muted">{children}</th>,
+          td: ({ children }) => <td className="px-ws-2 py-ws-1 align-top text-ws-text">{children}</td>,
+          del: ({ children }) => <del className="text-ws-text-muted">{children}</del>,
           p: ({ children }) => <p className="text-ws-sm leading-ws-normal text-ws-text">{children}</p>,
           h1: ({ children }) => <h3 className="font-display text-ws-md font-semibold text-ws-offwhite">{children}</h3>,
           h2: ({ children }) => <h3 className="font-display text-ws-base font-semibold text-ws-offwhite">{children}</h3>,

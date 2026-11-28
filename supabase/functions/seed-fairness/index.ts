@@ -35,8 +35,9 @@ Deno.serve(async req => {
   const pre = handlePreflight(req)
   if (pre) return pre
   try {
-    const { admin, vesselId, revision, tier } = await rotaContext(req)
-    if (tier === 'solo') return json(req, { error: 'History import is included with Dual and Triple.' }, 403)
+    const { admin, vesselId, revision } = await rotaContext(req)
+    // 28 Nov 2026: free, every mode gets every feature — the Solo gate on
+    // past-schedule image import is lifted. The watch mode only sets lane count.
     const { object_paths } = await req.json() as { object_paths?: string[] }
     if (!Array.isArray(object_paths) || !object_paths.length || object_paths.length > 20) throw new Error('Upload between 1 and 20 images.')
     for (const p of object_paths) if (typeof p !== 'string' || !p.startsWith(`${vesselId}/`) || p.includes('..')) throw new Error('Invalid upload path')
