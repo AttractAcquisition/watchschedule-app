@@ -37,6 +37,7 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
   const regenerateAfterSave = useRef(false)
   const [horizonSuggestion, setHorizonSuggestion] = useState<{ suggested_weeks: number; reason: string; confidence: string } | null>(null)
   const [suggestingHorizon, setSuggestingHorizon] = useState(false)
+  const [horizonError, setHorizonError] = useState<string | null>(null)
   const { data: configuration, isLoading, error: loadError } = useQuery({
     queryKey: ['watch_configuration', vesselId], enabled: !!vesselId,
     queryFn: async () => {
@@ -53,7 +54,7 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
   const schema = useMemo(() => makeWatchSettingsSchema(tier), [tier])
   // Only a vessel that already set a non-zero anchor sees the legacy inputs.
   const legacyAnchors = !!(configuration?.settings?.weekday_rotation_anchor || configuration?.settings?.weekend_rotation_anchor)
-  const { register, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<FormValues>({
+  const { register, handleSubmit, watch, setValue, reset, getValues, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { lanes: [{ departments: [...DEPARTMENTS] }], horizon_weeks: 4, schedule_start_date: todayISO(), include_weekends: true, weekday_rotation_anchor: 0, weekend_rotation_anchor: 0, weekend_structure: 'per_day', generation_mode: 'weeks', generation_start_date: '', generation_end_date: '' },
   })
@@ -128,14 +129,29 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
     } catch (err) { setSaveError(err && typeof err === 'object' && 'message' in err ? String(err.message) : 'Could not save settings.') }
     finally { regenerateAfterSave.current = false; setSaving(false) }
   }
+  // Sends the form's CURRENT values (28 Nov 2026): in onboarding nothing is
+  // saved yet, and the suggestion should describe what is on screen anyway.
+  // The server's own message is shown — the generic "non-2xx status" from the
+  // client library told the captain nothing.
   async function suggestHorizon() {
-    setSuggestingHorizon(true)
+    setSuggestingHorizon(true); setHorizonError(null)
     try {
-      const { data, error } = await supabase.functions.invoke<{ suggested_weeks: number; reason: string; confidence: string }>('suggest-generation-horizon', { body: {} })
-      if (error) throw error
+      const v = getValues()
+      const draft = {
+        schedule_start_date: v.schedule_start_date, include_weekends: v.include_weekends, weekend_structure: v.weekend_structure,
+        weekday_rotation_anchor: v.weekday_rotation_anchor, weekend_rotation_anchor: v.weekend_rotation_anchor,
+        lanes: v.lanes.map((l) => ({ departments: l.departments })),
+      }
+      const { data, error } = await supabase.functions.invoke<{ suggested_weeks: number; reason: string; confidence: string }>('suggest-generation-horizon', { body: { draft } })
+      if (error) {
+        const context = (error as { context?: Response }).context
+        const payload = context ? ((await context.json().catch(() => null)) as { error?: string } | null) : null
+        throw new Error(payload?.error ?? 'Could not calculate a suggestion just now. Please try again.')
+      }
       setHorizonSuggestion(data ?? null)
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not calculate a horizon recommendation.')
+      setHorizonSuggestion(null)
+      setHorizonError(err instanceof Error ? err.message : 'Could not calculate a suggestion just now. Please try again.')
     } finally { setSuggestingHorizon(false) }
   }
   if (isLoading) return <p className="text-ws-sm text-ws-text-muted">Loading settings…</p>
@@ -203,6 +219,7 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
             <div><p className="text-ws-sm font-medium text-ws-text">Generation horizon</p><p className="text-ws-xs text-ws-text-faint">Choose manually or ask the scheduler to compare 1–13 weeks.</p></div>
             <button type="button" onClick={suggestHorizon} disabled={suggestingHorizon} className="rounded-ws-sm border border-ws-gold px-ws-3 py-ws-2 text-ws-xs font-medium text-ws-gold hover:bg-ws-gold-ghost disabled:opacity-60">{suggestingHorizon ? 'Calculating…' : 'Suggest fairest horizon'}</button>
           </div>
+          {horizonError && <p role="alert" className="text-ws-sm text-ws-alert">{horizonError}</p>}
           {horizonSuggestion && <div className="rounded-ws-sm border border-ws-gold bg-ws-gold-ghost px-ws-3 py-ws-3 text-ws-sm text-ws-text"><span className="font-semibold text-ws-gold">Suggested: {horizonSuggestion.suggested_weeks} weeks.</span> {horizonSuggestion.reason} <button type="button" onClick={() => setValue('horizon_weeks', horizonSuggestion.suggested_weeks, { shouldValidate: true, shouldDirty: true })} className="ml-ws-2 text-ws-gold underline underline-offset-2">Use this</button></div>}
           <div className="grid gap-ws-4 sm:grid-cols-2">
             <div className="space-y-ws-2">

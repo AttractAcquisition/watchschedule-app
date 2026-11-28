@@ -1,3 +1,5 @@
+> **28 November 2026 — Watch Schedule is free; payments are switched off.** Migration `20261128030000_free_plan.sql` creates every account `payment_status = 'active'` on `product_tier = 'triple'` and backfills existing ones (and `watch_settings.tier`). The `payment_status = 'active'` gate is unchanged. `create-checkout-session`, `upgrade-subscription` and `create-billing-portal-session` answer 410; `stripe-webhook` acknowledges every delivery and writes nothing. The Stripe flow described below is historical and kept for reference should paid plans return.
+
 > Rota V2 amendment (22 September 2026): [rota-v2.md](./rota-v2.md) supersedes older department limits, disjoint grouping, per-lane fairness and generation persistence described below.
 
 > Fixed-watch integrity (6 November 2026): `watch_pins` uses composite foreign keys `(crew_member_id,vessel_id)` and `(lane_id,vessel_id)` to enforce same-vessel ownership. Pin insert/update/delete invokes `bump_rota_revision`, including consent edits, preventing stale generation from publishing. See [fixed-watches.md](./fixed-watches.md); migration `20261106010000`.

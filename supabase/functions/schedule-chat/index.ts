@@ -6,6 +6,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { claudeChat, type ChatTurn } from '../_shared/anthropic.ts'
+import { groupUncovered, uncoveredDays } from '../_shared/chat_context.ts'
 
 const initials = (full: string) => {
   const t = full.trim().split(/\s+/).filter(Boolean)
@@ -27,7 +28,14 @@ Answer ONLY from the VESSEL DATA provided below. Rules:
 - Fairness is vessel-wide, never per lane or department. Departments may overlap across lanes, but a person can only work once per date.
 - Explain unequal restricted pools honestly: the engine cannot make a two-person dedicated pool work as rarely as a five-person dedicated pool when both must fill one daily watch.
 - Fairness includes projected watches. If history_estimated is true, older availability is estimated.
-- You only ever have THIS vessel's data; you cannot access any other vessel.`
+- You only ever have THIS vessel's data; you cannot access any other vessel.
+- Days with nobody on watch are listed in days_without_watch, each with its reason. Use that reason; never infer one:
+  - charter_pause: a planned charter — the rotation is paused on purpose and resumes on the "resumes" date. It is NOT a gap; never call it one.
+  - weekend_not_rostered: the vessel does not roster weekends. Not a gap.
+  - gap_no_eligible_crew: a genuine gap — nobody eligible could stand it. Only these are gaps.
+  - not_planned: no generation covers the day yet.
+- Crew on booked leave are listed in crew_leave; their leave days neither count for nor against their fairness.
+- Markdown tables are fine for lists of dates or crew; keep them short.`
 
 Deno.serve(async (req) => {
   const pre = handlePreflight(req)
@@ -48,10 +56,13 @@ Deno.serve(async (req) => {
     if (!message || typeof message !== 'string') return json(req, { error: 'message required' }, 400)
 
     // --- load ONLY this vessel's data (server-side tenant scoping) ---
-    const [{ data: crewRows }, { data: laneRows }, { data: sched }] = await Promise.all([
+    const [{ data: crewRows }, { data: laneRows }, { data: sched }, { data: charterRows }, { data: leaveRows }, { data: settingsRow }] = await Promise.all([
       admin.from('crew_members').select('id,full_name,position,department').eq('vessel_id', vesselId),
       admin.from('watch_lanes').select('id,label,department,active').eq('vessel_id', vesselId),
       admin.from('schedules').select('id,start_date,end_date,engine_version,rota_snapshot').eq('vessel_id', vesselId).eq('is_current', true).maybeSingle(),
+      admin.from('charter_periods').select('label,start_date,end_date').eq('vessel_id', vesselId).eq('status', 'booked').order('start_date'),
+      admin.from('crew_leave').select('crew_member_id,start_date,end_date,label').eq('vessel_id', vesselId).eq('status', 'booked').order('start_date'),
+      admin.from('watch_settings').select('include_weekends,weekend_structure').eq('vessel_id', vesselId).maybeSingle(),
     ])
     const crewById = new Map((crewRows ?? []).map((c) => [c.id, c]))
     const snapshot = sched?.rota_snapshot as { lanes?: { id: string; label: string; departments: string[] }[] } | null
@@ -63,6 +74,8 @@ Deno.serve(async (req) => {
 
     let assignments: unknown[] = []
     let events: unknown[] = []
+    let daysWithoutWatch: unknown[] = []
+    const charters = (charterRows ?? []).map(c => ({ label: c.label as string | null, start_date: c.start_date as string, end_date: c.end_date as string }))
     if (sched) {
       const [{ data: asg }, { data: ev }] = await Promise.all([
         admin.from('watch_assignments').select('lane_id,crew_id,watch_date,day_type,is_friday').eq('schedule_id', sched.id).order('watch_date'),
@@ -77,6 +90,13 @@ Deno.serve(async (req) => {
           excluded: (d.excluded ?? []).map((x) => ({ crew: crewLabel(x.crew_id), reason: x.reason })),
         }
       })
+      daysWithoutWatch = groupUncovered(uncoveredDays({
+        start: sched.start_date, end: sched.end_date,
+        assignedDates: (asg ?? []).map((a) => a.watch_date as string),
+        gapDates: (ev ?? []).filter((e) => e.reason_code === 'no_eligible_crew' && e.watch_date).map((e) => ({ date: e.watch_date as string, lane: laneLabel(e.lane_id) })),
+        charters,
+        includeWeekends: settingsRow?.include_weekends !== false,
+      }))
     }
     const { data: ledger } = await admin.from('vessel_fairness').select('crew_id,total_watches,weekday_watches,weekend_watches,friday_watches,weekday_opportunities,weekend_opportunities,friday_opportunities,last_watch_date,consecutive_run,fairness_score,balance,history_estimated').eq('vessel_id', vesselId)
     // C2 — include opportunity denominators so the assistant explains fairness from
@@ -88,6 +108,10 @@ Deno.serve(async (req) => {
       schedule: sched ? { start_date: sched.start_date, end_date: sched.end_date } : null,
       lanes: contextLanes,
       crew: (crewRows ?? []).map((c) => ({ initials: initials(c.full_name), full_name: c.full_name, position: c.position, department: c.department })),
+      settings: settingsRow ? { include_weekends: settingsRow.include_weekends, weekend_structure: settingsRow.weekend_structure } : null,
+      charters: charters.map(c => ({ label: c.label, from: c.start_date, to: c.end_date })),
+      crew_leave: (leaveRows ?? []).map((l) => ({ crew: crewLabel(l.crew_member_id), from: l.start_date, to: l.end_date, label: l.label })),
+      days_without_watch: daysWithoutWatch,
       assignments, fairness_ledger: ledgerCtx, fairness_events: events,
     }
     const system = `${SYSTEM_BASE}\n\n=== VESSEL DATA (JSON) ===\n${JSON.stringify(context)}`
