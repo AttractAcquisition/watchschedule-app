@@ -19,6 +19,7 @@ import { VesselIdentityForm } from './VesselIdentityForm'
 import { AccountProfileForm } from './AccountProfileForm'
 import { FairnessReset } from './FairnessReset'
 import { CalendarReset } from './CalendarReset'
+import { RemoveWatches } from './RemoveWatches'
 import { laneMaxForTier, type Tier } from './watchSettings'
 
 type SettingsTab = 'crew' | 'watch' | 'exceptions' | 'account' | 'subscription'
@@ -201,6 +202,7 @@ export default function Settings() {
         <AccountProfileForm />
         <VesselIdentityForm />
         <FairnessReset />
+        <RemoveWatches cleared={!!vesselNotices?.calendar_cleared_at} />
         <CalendarReset cleared={!!vesselNotices?.calendar_cleared_at} onChanged={() => queryClient.invalidateQueries({ queryKey: ['vessel_notices', vesselId] })} />
           </>}
 

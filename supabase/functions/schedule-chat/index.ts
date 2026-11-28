@@ -3,6 +3,8 @@
 // JWT; loads ONLY this vessel's rows (server-side tenant scoping) — it never
 // accepts schedule data from the client and never reads another vessel's data.
 // The Anthropic key never leaves the function.
+import { versionOwner, type ScheduleVersion } from '../_shared/rota_v2.ts'
+import { visibleVersions } from '../_shared/rota_data.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { claudeChat, type ChatTurn } from '../_shared/anthropic.ts'
@@ -33,6 +35,7 @@ Answer ONLY from the VESSEL DATA provided below. Rules:
   - charter_pause: a planned charter — the rotation is paused on purpose and resumes on the "resumes" date. It is NOT a gap; never call it one.
   - weekend_not_rostered: the vessel does not roster weekends. Not a gap.
   - gap_no_eligible_crew: a genuine gap — nobody eligible could stand it. Only these are gaps.
+  - removed_by_captain: the captain removed the watches for this window in Settings. Nobody is on watch by choice; it is NOT a gap.
   - not_planned: no generation covers the day yet.
 - Crew on booked leave are listed in crew_leave; their leave days neither count for nor against their fairness.
 - Markdown tables are fine for lists of dates or crew; keep them short.`
@@ -59,7 +62,7 @@ Deno.serve(async (req) => {
     const [{ data: crewRows }, { data: laneRows }, { data: sched }, { data: charterRows }, { data: leaveRows }, { data: settingsRow }] = await Promise.all([
       admin.from('crew_members').select('id,full_name,position,department').eq('vessel_id', vesselId),
       admin.from('watch_lanes').select('id,label,department,active').eq('vessel_id', vesselId),
-      admin.from('schedules').select('id,start_date,end_date,engine_version,rota_snapshot').eq('vessel_id', vesselId).eq('is_current', true).maybeSingle(),
+      admin.from('schedules').select('id,start_date,end_date,engine_version,rota_snapshot,generated_at').eq('vessel_id', vesselId).eq('is_current', true).maybeSingle(),
       admin.from('charter_periods').select('label,start_date,end_date').eq('vessel_id', vesselId).eq('status', 'booked').order('start_date'),
       admin.from('crew_leave').select('crew_member_id,start_date,end_date,label').eq('vessel_id', vesselId).eq('status', 'booked').order('start_date'),
       admin.from('watch_settings').select('include_weekends,weekend_structure').eq('vessel_id', vesselId).maybeSingle(),
@@ -77,10 +80,24 @@ Deno.serve(async (req) => {
     let daysWithoutWatch: unknown[] = []
     const charters = (charterRows ?? []).map(c => ({ label: c.label as string | null, start_date: c.start_date as string, end_date: c.end_date as string }))
     if (sched) {
-      const [{ data: asg }, { data: ev }] = await Promise.all([
+      const [{ data: asgAll }, { data: evAll }, { data: versionRows }] = await Promise.all([
         admin.from('watch_assignments').select('lane_id,crew_id,watch_date,day_type,is_friday').eq('schedule_id', sched.id).order('watch_date'),
         admin.from('fairness_events').select('lane_id,crew_id,watch_date,reason_code,detail').eq('schedule_id', sched.id).order('watch_date'),
+        admin.from('schedules').select('id,start_date,end_date,generated_at,rota_snapshot').eq('vessel_id', vesselId),
       ])
+      // Days a newer "Remove watches" version owns are no longer this
+      // schedule's: hide its watches there and say why the days are empty.
+      const versions = await visibleVersions(admin, vesselId, (versionRows ?? []) as (ScheduleVersion & { rota_snapshot: { removed?: boolean } | null })[])
+      const owner = versionOwner(versions)
+      const removalIds = new Set(versions.filter(v => v.rota_snapshot?.removed).map(v => v.id))
+      const removedDates: string[] = []
+      for (let d = sched.start_date as string; d <= (sched.end_date as string); d = new Date(Date.parse(d + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)) {
+        const o = owner(d)
+        if (o && removalIds.has(o)) removedDates.push(d)
+      }
+      const removedSet = new Set(removedDates)
+      const asg = ((asgAll ?? []) as { lane_id: string; crew_id: string; watch_date: string; day_type: string; is_friday: boolean }[]).filter(a => !removedSet.has(a.watch_date))
+      const ev = ((evAll ?? []) as { lane_id: string; crew_id: string | null; watch_date: string | null; reason_code: string; detail: unknown }[]).filter(e => !e.watch_date || !removedSet.has(e.watch_date))
       assignments = (asg ?? []).map((a) => ({ date: a.watch_date, day: dow(a.watch_date), lane: laneLabel(a.lane_id), crew: crewLabel(a.crew_id), is_friday: a.is_friday, day_type: a.day_type }))
       events = (ev ?? []).map((e) => {
         const d = (e.detail ?? {}) as { candidates?: { crew_id: string; cost: number }[]; excluded?: { crew_id: string; reason: string }[] }
@@ -96,6 +113,7 @@ Deno.serve(async (req) => {
         gapDates: (ev ?? []).filter((e) => e.reason_code === 'no_eligible_crew' && e.watch_date).map((e) => ({ date: e.watch_date as string, lane: laneLabel(e.lane_id) })),
         charters,
         includeWeekends: settingsRow?.include_weekends !== false,
+        removedDates,
       }))
     }
     const { data: ledger } = await admin.from('vessel_fairness').select('crew_id,total_watches,weekday_watches,weekend_watches,friday_watches,weekday_opportunities,weekend_opportunities,friday_opportunities,last_watch_date,consecutive_run,fairness_score,balance,history_estimated').eq('vessel_id', vesselId)
