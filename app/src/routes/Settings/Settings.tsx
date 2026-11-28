@@ -13,6 +13,7 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { CrewManager } from './CrewManager'
 import { CharterManager } from './CharterManager'
 import { LeaveManager } from './LeaveManager'
+import { WatchModePicker } from './WatchModePicker'
 import WatchSettingsForm from './WatchSettingsForm'
 import { VesselIdentityForm } from './VesselIdentityForm'
 import { AccountProfileForm } from './AccountProfileForm'
@@ -155,7 +156,7 @@ export default function Settings() {
           <div className="flex items-start gap-ws-2">
             <ArrowUpCircle className="mt-ws-1 h-4 w-4 shrink-0 text-ws-gold" strokeWidth={1.5} aria-hidden />
             <p className="text-ws-sm text-ws-text">
-              Your plan is now <span className="font-semibold text-ws-gold">{tier} watch</span>. Choose 1–{laneMaxForTier(tier)} watch lanes in <span className="text-ws-text">Watch configuration</span> below and save to finish the upgrade. Your current schedule keeps working until you do.
+              Your plan is now <span className="font-semibold text-ws-gold">{tier} watch</span>. Choose 1–{laneMaxForTier(tier)} watch lanes in <span className="text-ws-text">Watch configuration</span> below and save to finish switching. Your current schedule keeps working until you do.
             </p>
           </div>
           <button type="button" onClick={dismissReconciliationWarning} disabled={dismissingReconciliation} aria-label="Dismiss watch-settings notice" className="absolute right-ws-3 top-ws-3 flex h-8 w-8 items-center justify-center rounded-ws-sm text-ws-text-muted transition-all hover:bg-ws-steel-3 hover:text-ws-text disabled:opacity-50"><X className="h-4 w-4" strokeWidth={1.5} aria-hidden /></button>
@@ -207,8 +208,9 @@ export default function Settings() {
           'subscription' value so existing ?tab= links still land here. */}
           {activeTab === 'subscription' && <section className="rounded-ws-md border border-ws-line bg-ws-steel p-ws-5 shadow-ws-md">
         <p className="ws-eyebrow">— Plan</p>
-        <h2 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Free — everything included</h2>
-        <p className="mt-ws-2 max-w-2xl text-ws-sm text-ws-text-muted">Watch Schedule is free. There is nothing to pay and no card on file. Every feature is included: up to three watch lanes, the fairness engine, charter mode, leave, past-schedule import, fixed watches, PDF and WhatsApp export, and the schedule assistant.</p>
+        <h2 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Watch mode — all free</h2>
+        <p className="mt-ws-2 max-w-2xl text-ws-sm text-ws-text-muted">Choose how many watch rotations your vessel runs. Every mode is free, with every feature included: the fairness engine, charter mode, leave, past-schedule import, fixed watches, PDF and WhatsApp export, and the schedule assistant. Switch at any time — to move to a mode with fewer lanes, remove the extra lanes in Watch configuration first.</p>
+        <div className="mt-ws-4"><WatchModePicker /></div>
           </section>}
         </main>
       </div>

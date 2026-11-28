@@ -992,6 +992,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_watch_mode: {
+        Args: { p_tier: Database["public"]["Enums"]["product_tier"] }
+        Returns: undefined
+      }
       set_rota_priority: {
         Args: { p_order: string[] }
         Returns: undefined
