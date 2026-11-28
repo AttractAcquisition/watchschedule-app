@@ -113,15 +113,21 @@ export function WatchCalendar({
   const lanes = data.lanes
   // C3 — booked leave on the calendar. (28 Nov 2026, second pass.) A moon on
   // EVERY day someone was away turned a month-long leave into a month of moons
-  // that read as "everyone is on leave" and never said who. Leave is now shown
-  // as one line under the lane names — who, and from when to when — plus the
-  // person's name on the day their leave starts. Every day of the leave is
-  // still in the line; nothing is dropped.
+  // that read as "everyone is on leave" and never said who. Leave is now marked
+  // once, with the person's name, on the day it starts; hovering it gives the
+  // full name and dates. (A summary line above the calendar was tried and
+  // removed at the owner's request.)
   const leaveStartsOn = useMemo(() => {
-    const byDate = new Map<string, string[]>()
+    const range = (a: string, b: string) => {
+      const s = parseISO(a), e = parseISO(b)
+      const sameYear = s.getFullYear() === e.getFullYear()
+      return a === b ? format(s, 'd MMM') : `${format(s, sameYear ? 'd MMM' : 'd MMM yyyy')} – ${format(e, 'd MMM yyyy')}`
+    }
+    const byDate = new Map<string, { name: string; detail: string }[]>()
     for (const l of data.leave) {
-      const name = shortName(data.crewById.get(l.crew_member_id)?.full_name ?? 'Crew')
-      byDate.set(l.start_date, [...(byDate.get(l.start_date) ?? []), name].sort())
+      const full = data.crewById.get(l.crew_member_id)?.full_name ?? 'Crew'
+      const entry = { name: shortName(full), detail: `${full}, ${range(l.start_date, l.end_date)}` }
+      byDate.set(l.start_date, [...(byDate.get(l.start_date) ?? []), entry].sort((x, y) => x.name.localeCompare(y.name)))
     }
     return (date: string) => byDate.get(date) ?? []
   }, [data.leave, data.crewById])
@@ -198,33 +204,12 @@ export function WatchCalendar({
   const weeks: Date[][] = []
   for (let i = 0; i < allDays.length; i += 7) weeks.push(allDays.slice(i, i + 7))
   const todayInGrid = allDays.some((d) => isToday(d))
-  // Every booked leave that touches the weeks on screen, earliest first.
-  const gridFrom = fmt(gridStart), gridTo = fmt(gridEnd)
-  const leaveOnScreen = data.leave
-    .filter((l) => l.start_date <= gridTo && l.end_date >= gridFrom)
-    .map((l) => ({ ...l, full: data.crewById.get(l.crew_member_id)?.full_name ?? 'Crew' }))
-    .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.full.localeCompare(b.full))
-  const leaveRange = (start: string, end: string) => {
-    const s = parseISO(start), e = parseISO(end)
-    const sameYear = s.getFullYear() === e.getFullYear()
-    return start === end ? format(s, 'd MMM') : `${format(s, sameYear ? 'd MMM' : 'd MMM yyyy')} – ${format(e, sameYear ? 'd MMM' : 'd MMM yyyy')}`
-  }
   const denseMonth = lanes.length >= 3
 
   return (
     <section className={`rounded-ws-md border border-ws-line bg-ws-steel shadow-ws-md ${denseMonth ? 'p-ws-4' : 'p-ws-5'}`}>
       {header(format(monthAnchor, 'MMMM yyyy'))}
       <p className="mt-ws-1 text-ws-xs text-ws-text-faint">{lanes.map(l => l.label + (l.departments?.length ? ': ' + l.departments.join(' / ') : '')).join(' · ')}</p>
-      {leaveOnScreen.length > 0 && (
-        <p className="mt-ws-1 flex flex-wrap items-baseline gap-x-ws-2 text-ws-xs text-ws-text-muted" aria-label="Crew on leave in these weeks">
-          <span className="text-ws-seagreen">🌙 On leave:</span>
-          {leaveOnScreen.map((l, i) => (
-            <span key={l.id} title={l.full} className="font-mono">
-              <span className="text-ws-text">{shortName(l.full)}</span> {leaveRange(l.start_date, l.end_date)}{i < leaveOnScreen.length - 1 ? ' ·' : ''}
-            </span>
-          ))}
-        </p>
-      )}
       {coverageNotice && <CoverageNotice text={coverageNotice} onDismiss={onDismissCoverageWarning} dismissing={dismissingCoverageWarning} />}
       <div className={`grid grid-cols-7 font-mono text-ws-xs uppercase tracking-ws-wide text-ws-text-muted ${denseMonth ? 'mt-ws-3 gap-px' : 'mt-ws-4 gap-ws-1'}`}>
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="px-ws-1 text-center">{d}</div>)}
@@ -254,16 +239,17 @@ export function WatchCalendar({
   )
 }
 
-function DayHeader({ date, leaving }: { date: Date; leaving: string[] }) {
+function DayHeader({ date, leaving }: { date: Date; leaving: { name: string; detail: string }[] }) {
+  const detail = leaving.map((l) => l.detail).join('; ')
   return (
     <div className="flex items-center justify-between gap-ws-1 px-ws-1 pt-ws-1 font-mono text-ws-xs text-ws-text-faint">
       {leaving.length ? (
         <span
           className="min-w-0 truncate text-[10px] text-ws-seagreen"
-          title={`Leave starts: ${leaving.join(', ')}`}
-          aria-label={`${format(date, 'd MMMM')}: leave starts — ${leaving.join(', ')}`}
+          title={`Leave starts: ${detail}`}
+          aria-label={`${format(date, 'd MMMM')}: leave starts — ${detail}`}
         >
-          🌙 {leaving.length === 1 ? leaving[0] : `${leaving.length} away`}
+          🌙 {leaving.length === 1 ? leaving[0].name : `${leaving.length} away`}
         </span>
       ) : <span />}
       <span className="shrink-0">{format(date, 'd')}</span>
@@ -287,7 +273,7 @@ function Legend({ compact = false, editable = false }: { compact?: boolean; edit
       <span className="flex items-center gap-ws-2"><span className="inline-block h-3 w-3 rounded-ws-sm bg-ws-navy" /> Weekend (separate rotation)</span>
       <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-alert">⚠</span> Gap — no eligible crew</span>
       <span className="flex items-center gap-ws-2"><span className="font-mono italic text-ws-text-muted">Paused</span> Charter (rotation resumes after)</span>
-      <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-seagreen">🌙</span> Leave starts — full dates listed above the calendar (standing preserved)</span>
+      <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-seagreen">🌙</span> Leave starts — hover for who and until when (standing preserved)</span>
       {editable && <span className="flex items-center gap-ws-2"><span className="inline-block h-3 w-3 rounded-ws-sm bg-ws-steel-2 ring-1 ring-inset ring-ws-gold-dim" /> Changed by hand — click any day to reassign, or a past day to record who stood it</span>}
     </div>
   )
