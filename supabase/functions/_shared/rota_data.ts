@@ -179,7 +179,14 @@ export async function loadGlobalBase(admin: Admin, vesselId: string, before: str
     if (isoWeekday(a.watch_date) !== 5) continue
     if (!lastFriday[a.crew_id] || a.watch_date > lastFriday[a.crew_id]) lastFriday[a.crew_id] = a.watch_date
   }
-  return { ledger, estimated, legacySnapshots, stoodBefore, retained, weekdayWeeks: [...weekdayWeeks].sort(), lastFriday }
+  // fairness.md §7 weekday variety — Mon–Thu watches stood in the four weeks
+  // before the window, so the first weeks of a run know who has had which
+  // weekday lately. (The retained tail is passed to the engine separately.)
+  const varietyFrom = new Date(Date.parse(before + 'T00:00:00Z') - 28 * 86400000).toISOString().slice(0, 10)
+  const weekdayHistory = [...new Set([...imported.assignments, ...past.assignments]
+    .filter(a => a.watch_date >= varietyFrom && a.watch_date < before && isoWeekday(a.watch_date) <= 4)
+    .map(a => a.crew_id + ':' + a.watch_date))].sort()
+  return { ledger, estimated, legacySnapshots, stoodBefore, retained, weekdayWeeks: [...weekdayWeeks].sort(), lastFriday, weekdayHistory }
 }
 
 /**
