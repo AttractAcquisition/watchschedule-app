@@ -26,21 +26,20 @@ describe('WatchCalendar leave', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-28T12:00:00Z')) })
   afterEach(() => vi.useRealTimers())
 
-  it('lists who is away and when, once, instead of a moon on every day', () => {
+  it('marks leave once, on the day it starts, with who and until when', () => {
     render(<WatchCalendar data={data} />)
-    const line = screen.getByLabelText('Crew on leave in these weeks')
-    expect(line).toHaveTextContent('On leave:')
-    expect(line).toHaveTextContent('Silvio.L 2 Nov – 2 Dec')
-    // Alexander's leave starts after the weeks on screen (grid ends 6 Dec).
-    expect(line).not.toHaveTextContent('Alexander')
-    // Only the day the leave starts is marked, and it names the person.
+    // No summary line above the calendar (removed 28 Nov 2026).
+    expect(screen.queryByLabelText('Crew on leave in these weeks')).toBeNull()
+    expect(screen.queryByText(/On leave:/)).toBeNull()
+    // Only the day the leave starts is marked; hover/aria give name and dates.
     expect(screen.getAllByLabelText(/leave starts/)).toHaveLength(1)
-    expect(screen.getByLabelText('2 November: leave starts — Silvio.L')).toHaveTextContent('🌙 Silvio.L')
+    const marker = screen.getByLabelText('2 November: leave starts — Silvio Latkovic, 2 Nov – 2 Dec 2026')
+    expect(marker).toHaveTextContent('🌙 Silvio.L')
+    expect(marker).toHaveAttribute('title', 'Leave starts: Silvio Latkovic, 2 Nov – 2 Dec 2026')
   })
 
   it('shows nothing when nobody is on leave in the weeks shown', () => {
     render(<WatchCalendar data={{ ...data, leave: [] } as DashboardData} />)
-    expect(screen.queryByLabelText('Crew on leave in these weeks')).toBeNull()
     expect(screen.queryAllByLabelText(/leave starts/)).toHaveLength(0)
   })
 })
