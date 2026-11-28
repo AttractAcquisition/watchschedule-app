@@ -869,7 +869,11 @@ Deno.test('priority: bounded — six months running never widen the spread beyon
       }
       return worst
     }
-    assert.ok(spreadOver(['e', 'a', 'f', 'b', 'd', 'c']) <= spreadOver(null), ws)
+    // With weekday variety (28 Nov 2026) the UNORDERED engine got fairer on
+    // per_day (2 -> 1), so an order may now sit one watch above it. The order
+    // itself is unchanged and never exceeds the pre-variety worst case of 3.
+    const ordered = spreadOver(['e', 'a', 'f', 'b', 'd', 'c']), unordered = spreadOver(null)
+    assert.ok(ordered <= unordered + 1 && ordered <= 3, `${ws}: ordered ${ordered}, unordered ${unordered}`)
   }
 })
 
@@ -890,4 +894,52 @@ Deno.test('priority: when an order is set the legacy rotation anchors no longer 
   const anchoredOnly = planGlobal({ crew: six.map(id => crew(id)), lanes: [lane('1')], startDate: '2026-12-01', endDate: '2026-12-31', base: {},
     settings: { ...settings, weekday_rotation_anchor: 3, weekend_rotation_anchor: 2 } })
   assert.notDeepEqual(anchoredOnly, month(null))
+})
+
+// ---------------------------------------------------------------------------
+// fairness.md §7 weekday variety (28 November 2026). Tester feedback: "Giulio
+// on Monday three weeks in a row, Silvio on Thursday…" — when the same people
+// stay most owed week after week, scarcity order hands them the same weekday.
+// ---------------------------------------------------------------------------
+const sameWeekdayRuns = (p: ReturnType<typeof planGlobal>) => {
+  const on = new Map(p.assignments.map(a => [a.watch_date, a.crew_id]))
+  return p.assignments.filter(a => isoWeekday(a.watch_date) <= 4 && on.get(addDays(a.watch_date, -7)) === a.crew_id)
+    .map(a => a.crew_id + ' ' + a.watch_date)
+}
+const varietyRun = (n: number, weekend_structure: ScheduleSettings['weekend_structure'], extra = {}) =>
+  planGlobal({ crew: Array.from({ length: n }, (_, i) => crew('c' + i)), lanes: [lane('1')], startDate: '2027-01-04', endDate: '2027-02-28', base: {},
+    settings: { ...settings, horizon_weeks: 8, weekend_structure }, ...extra })
+
+Deno.test('variety: with a pool big enough, same-weekday runs all but disappear', () => {
+  // 8 weeks. Before this change, 6-7 crew gave 4-16 runs here (per_day 7/4,
+  // sat_sun 8/5, fri_sat_sun 9/16). It is a preference, so a run can remain
+  // when nobody else is free that day: at most one is allowed.
+  for (const ws of ['per_day', 'sat_sun_block', 'fri_sat_sun_block'] as const) for (const n of [6, 7]) {
+    const runs = sameWeekdayRuns(varietyRun(n, ws))
+    assert.ok(runs.length <= 1, `${ws} with ${n} crew: ${runs}`)
+  }
+})
+
+Deno.test('variety: weekday history before the window counts as fact', () => {
+  // c0 stood the Monday just before the window: the window's first Monday goes elsewhere.
+  const without = varietyRun(7, 'per_day')
+  const firstMonday = without.assignments.find(a => a.watch_date === '2027-01-04')!.crew_id
+  const withHistory = varietyRun(7, 'per_day', { weekdayHistory: [firstMonday + ':2026-12-28'], weekdayWeeks: [firstMonday + ':2026-12-28'] })
+  assert.notEqual(withHistory.assignments.find(a => a.watch_date === '2027-01-04')!.crew_id, firstMonday)
+})
+
+Deno.test('variety: a preference only — every day still covered, no new back-to-backs, deterministic', () => {
+  for (const ws of ['per_day', 'sat_sun_block', 'fri_sat_sun_block'] as const) for (const n of [3, 4, 5]) {
+    const p = varietyRun(n, ws)
+    assert.equal(p.gaps.length, 0)
+    assert.deepEqual(backToBack(p, ws), [], `${ws} ${n}`)
+    assert.deepEqual(varietyRun(n, ws), p)
+  }
+})
+
+Deno.test('variety: Fridays and weekends are untouched by it (their own rotations)', () => {
+  // Friday turn-taking: everyone stands one before anyone stands a second.
+  const p = varietyRun(6, 'per_day')
+  const fridays = p.assignments.filter(a => a.is_friday).map(a => a.crew_id)
+  assert.equal(new Set(fridays.slice(0, 6)).size, 6)
 })

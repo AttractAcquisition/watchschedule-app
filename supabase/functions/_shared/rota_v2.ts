@@ -152,7 +152,7 @@ export function globalScores(ledger: Ledger, ids: string[]) {
   }))
 }
 
-export function planGlobal(input: { startDate: string; settings: ScheduleSettings; lanes: RotaLane[]; crew: Crew[]; base: Ledger; leave?: LeaveRange[]; charters?: CharterRange[]; endDate?: string | null; pins?: EnginePin[]; retained?: { assignments: PlannedAssignment[]; opportunities: Opportunity[] }; weekdayWeeks?: string[]; lastFriday?: Record<string, string> }) {
+export function planGlobal(input: { startDate: string; settings: ScheduleSettings; lanes: RotaLane[]; crew: Crew[]; base: Ledger; leave?: LeaveRange[]; charters?: CharterRange[]; endDate?: string | null; pins?: EnginePin[]; retained?: { assignments: PlannedAssignment[]; opportunities: Opportunity[] }; weekdayWeeks?: string[]; lastFriday?: Record<string, string>; weekdayHistory?: string[] }) {
   const lanes = [...input.lanes].sort((a, b) => a.position - b.position || cmp(a.id, b.id))
   const ledger: Ledger = Object.fromEntries(Object.entries(input.base).map(([id, e]) => [id, { ...e }]))
   const end = generationEnd(input.startDate, input.settings.horizon_weeks, input.endDate)
@@ -228,6 +228,23 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
   // this window count as facts on the footing a pin has: the retained tail
   // ahead of it here, and the day before the window via the incoming ledger.
   const retainedOn = new Set((input.retained?.assignments ?? []).map(a => a.crew_id + ':' + a.watch_date))
+  // fairness.md §7 weekday variety (28 November 2026). Mon–Thu watches already
+  // rostered outside this window — history behind it, the retained tail ahead
+  // — as 'crewId:date'. Facts, on the footing rules 1c and 2d use.
+  const weekdayFacts = new Set(input.weekdayHistory ?? [])
+  for (const a of input.retained?.assignments ?? []) if (isoWeekday(a.watch_date) <= 4) weekdayFacts.add(a.crew_id + ':' + a.watch_date)
+  // How many of the same weekday, in the four weeks either side, a crew member
+  // already stands. Monday to Thursday only: Friday has its own queue, and the
+  // weekend is its own rotation.
+  const VARIETY_WEEKS = 2
+  const sameWeekdayCount = (id: string, date: string) => {
+    if (isoWeekday(date) > 4) return 0
+    let n = 0
+    for (let k = 1; k <= VARIETY_WEEKS; k++) for (const d of [addDays(date, -7 * k), addDays(date, 7 * k)]) {
+      if (stood.has(id + ':' + d) || weekdayFacts.has(id + ':' + d)) n++
+    }
+    return n
+  }
   // docs/fairness.md §7 — the captain's "who goes first" order. When set, it
   // breaks ties among crew the fairness cost rates as equally owed (and is the
   // last-resort order too), so whoever is listed first carries the extra watch
@@ -330,8 +347,8 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
     const pinnedOnFollowingMonday = (id: string) =>
       !!mondayAfterBlock && isoWeekday(mondayAfterBlock) === 1
       && scheduled(mondayAfterBlock) && isPinnedOn(id, mondayAfterBlock)
-    type Candidate = { id: string; relaxed: number; adjacent: number; relaxedKind: 'monday' | 'friday' | 'week' | null; fridayTurn: number; fridayQueue: string; cost: number; total: number; scarce: number; last: string; consecutive: number }
-    const compare = (a: Candidate, b: Candidate) => a.relaxed - b.relaxed || a.adjacent - b.adjacent || a.fridayTurn - b.fridayTurn || cmp(a.fridayQueue, b.fridayQueue) || a.cost - b.cost || priorityOf(a.id) - priorityOf(b.id) || a.total - b.total || a.scarce - b.scarce || cmp(a.last, b.last) || a.consecutive - b.consecutive || tieRank.get(a.id)! - tieRank.get(b.id)!
+    type Candidate = { id: string; relaxed: number; adjacent: number; sameWeekday: number; relaxedKind: 'monday' | 'friday' | 'week' | null; fridayTurn: number; fridayQueue: string; cost: number; total: number; scarce: number; last: string; consecutive: number }
+    const compare = (a: Candidate, b: Candidate) => a.relaxed - b.relaxed || a.adjacent - b.adjacent || a.fridayTurn - b.fridayTurn || cmp(a.fridayQueue, b.fridayQueue) || a.sameWeekday - b.sameWeekday || a.cost - b.cost || priorityOf(a.id) - priorityOf(b.id) || a.total - b.total || a.scarce - b.scarce || cmp(a.last, b.last) || a.consecutive - b.consecutive || tieRank.get(a.id)! - tieRank.get(b.id)!
     const rank = (id: string): Candidate => {
       const e = ledger[id] ?? zeroEntry(id)
       // At most one exclusion is ever in force: a Monday is never a weekend day.
@@ -357,6 +374,12 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
         // he sorts behind everyone whose last Friday is older, which is what
         // stopped two Fridays running. Empty = never stood one = first.
         fridayQueue: wd === 5 ? (lastFriday[id] ?? '') : '',
+        // Weekday variety: prefer someone who is not already on this weekday in
+        // the surrounding weeks. Zero on Fri/Sat/Sun and for blocks.
+        // Only among candidates who break no rule: when a rule has to bend (a
+        // pool too small for one weekday each), who takes the forced extra
+        // stays a fairness decision — variety must not steer it.
+        sameWeekday: days.length === 1 && !(mondayAfterWeekend || fridayIntoWeekend || weekdayRepeat) ? sameWeekdayCount(id, date) : 0,
         relaxed: mondayAfterWeekend || fridayIntoWeekend || weekdayRepeat ? 1 : 0,
         // Only meaningful when relaxed (see standsNextTo); kept as its own key
         // so a clean candidate's ranking is untouched by it.
