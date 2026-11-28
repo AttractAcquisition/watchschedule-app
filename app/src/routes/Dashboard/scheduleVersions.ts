@@ -19,3 +19,9 @@ export function deriveScheduleVersions(rows: HistSchedule[]): (HistSchedule & { 
     .sort((a, b) => (a.generated_at > b.generated_at ? -1 : a.generated_at < b.generated_at ? 1 : 0))
     .map((r) => ({ ...r, version: versionById.get(r.id)! }))
 }
+
+// A "Remove watches" version (28 Nov 2026): empty by design, it owns its window
+// so those days read as unscheduled. Undone from Settings, never "made live".
+export function isRemoval(s: { rota_snapshot?: unknown }): boolean {
+  return !!(s.rota_snapshot as { removed?: boolean } | null | undefined)?.removed
+}

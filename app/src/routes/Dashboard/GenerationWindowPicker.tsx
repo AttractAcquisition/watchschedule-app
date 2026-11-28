@@ -58,10 +58,13 @@ export function windowProblem(w: GenerationWindow, today = todayISO()): string |
   return null
 }
 
-export function GenerationWindowPicker({ value, onChange }: {
+export function GenerationWindowPicker({ value, onChange, purpose = 'generate' }: {
   value: GenerationWindow
   onChange: (next: GenerationWindow) => void
+  /** 'remove' re-words the picker for Settings → Remove watches; the caps are the same. */
+  purpose?: 'generate' | 'remove'
 }) {
+  const id = purpose === 'remove' ? 'remove-window' : 'regen'
   const set = (patch: Partial<GenerationWindow>) => onChange({ ...value, ...patch })
   const problem = windowProblem(value)
   const span = problem ? null : effectiveWindow(value)
@@ -70,12 +73,12 @@ export function GenerationWindowPicker({ value, onChange }: {
   return (
     <div className="space-y-ws-3">
       <fieldset className="space-y-ws-2">
-        <legend className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">How much to generate</legend>
+        <legend className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">{purpose === 'remove' ? 'Which watches to remove' : 'How much to generate'}</legend>
         <div className="grid grid-cols-3 gap-ws-2">
           {MODES.map((m) => (
             <label key={m.value} className={`flex cursor-pointer items-center justify-center gap-ws-2 rounded-ws-sm border px-ws-2 py-ws-2 text-ws-xs text-ws-text ${value.mode === m.value ? 'border-ws-gold bg-ws-gold-ghost' : 'border-ws-line hover:border-ws-line-strong'}`}>
               <input
-                type="radio" name="regen-window-mode" value={m.value}
+                type="radio" name={`${id}-mode`} value={m.value}
                 checked={value.mode === m.value}
                 onChange={() => set(m.value === 'month'
                   ? { mode: 'month', ...monthWindow((value.start || todayISO()).slice(0, 7)) }
@@ -90,9 +93,9 @@ export function GenerationWindowPicker({ value, onChange }: {
 
       {value.mode === 'weeks' && (
         <div>
-          <label htmlFor="regen-weeks" className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">Weeks from today</label>
+          <label htmlFor={`${id}-weeks`} className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">Weeks from today</label>
           <input
-            id="regen-weeks" type="number" min={1} max={13} className={`${field} mt-ws-2`}
+            id={`${id}-weeks`} type="number" min={1} max={13} className={`${field} mt-ws-2`}
             value={value.horizon_weeks}
             onChange={(e) => set({ horizon_weeks: Number(e.target.value) })}
           />
@@ -101,9 +104,9 @@ export function GenerationWindowPicker({ value, onChange }: {
 
       {value.mode === 'month' && (
         <div>
-          <label htmlFor="regen-month" className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">Month</label>
+          <label htmlFor={`${id}-month`} className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">Month</label>
           <input
-            id="regen-month" type="month" className={`${field} mt-ws-2`}
+            id={`${id}-month`} type="month" className={`${field} mt-ws-2`}
             value={(value.start || todayISO()).slice(0, 7)}
             onChange={(e) => e.target.value && set(monthWindow(e.target.value))}
           />
@@ -113,12 +116,12 @@ export function GenerationWindowPicker({ value, onChange }: {
       {value.mode === 'range' && (
         <div className="grid grid-cols-2 gap-ws-3">
           <div>
-            <label htmlFor="regen-from" className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">From</label>
-            <input id="regen-from" type="date" className={`${field} mt-ws-2`} value={value.start} onChange={(e) => set({ start: e.target.value })} />
+            <label htmlFor={`${id}-from`} className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">From</label>
+            <input id={`${id}-from`} type="date" className={`${field} mt-ws-2`} value={value.start} onChange={(e) => set({ start: e.target.value })} />
           </div>
           <div>
-            <label htmlFor="regen-to" className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">To</label>
-            <input id="regen-to" type="date" className={`${field} mt-ws-2`} value={value.end} min={value.start || undefined} onChange={(e) => set({ end: e.target.value })} />
+            <label htmlFor={`${id}-to`} className="block text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">To</label>
+            <input id={`${id}-to`} type="date" className={`${field} mt-ws-2`} value={value.end} min={value.start || undefined} onChange={(e) => set({ end: e.target.value })} />
           </div>
         </div>
       )}
@@ -127,8 +130,10 @@ export function GenerationWindowPicker({ value, onChange }: {
         ? <p role="alert" className="text-ws-xs text-ws-alert">{problem}</p>
         : span && (
             <p className="text-ws-xs text-ws-text-muted">
-              Generates <span className="font-semibold text-ws-gold">{format(parseISO(span.start), 'd MMM')} – {format(parseISO(span.end), 'd MMM yyyy')}</span>
-              {clamped && <> · starts today, because watches already stood are never rewritten</>}
+              {purpose === 'remove' ? 'Removes' : 'Generates'} <span className="font-semibold text-ws-gold">{format(parseISO(span.start), 'd MMM')} – {format(parseISO(span.end), 'd MMM yyyy')}</span>
+              {clamped && (purpose === 'remove'
+                ? <> · starts today, because watches already stood are not removed here</>
+                : <> · starts today, because watches already stood are never rewritten</>)}
             </p>
           )}
     </div>

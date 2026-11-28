@@ -8,11 +8,12 @@
 //   charter_pause          — inside a booked charter period (rotation paused on purpose)
 //   weekend_not_rostered   — a Saturday/Sunday on a vessel that does not roster weekends
 //   gap_no_eligible_crew   — generation recorded no_eligible_crew: a genuine gap
+//   removed_by_captain     — the captain removed the watches in this window (Settings)
 //   not_planned            — none of the above (e.g. outside every generation)
 // Only gap_no_eligible_crew is a gap.
 
 export interface ChatCharter { label: string | null; start_date: string; end_date: string }
-export interface UncoveredDay { date: string; reason: 'charter_pause' | 'weekend_not_rostered' | 'gap_no_eligible_crew' | 'not_planned'; charter?: string | null; resumes?: string; lanes?: string[] }
+export interface UncoveredDay { date: string; reason: 'charter_pause' | 'weekend_not_rostered' | 'gap_no_eligible_crew' | 'removed_by_captain' | 'not_planned'; charter?: string | null; resumes?: string; lanes?: string[] }
 
 const addDay = (d: string, n = 1) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10)
 const isWeekend = (d: string) => [0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay())
@@ -24,12 +25,16 @@ export function uncoveredDays(input: {
   gapDates: Iterable<{ date: string; lane: string }>
   charters: ChatCharter[]
   includeWeekends: boolean
+  removedDates?: Iterable<string>
 }): UncoveredDay[] {
   const assigned = new Set(input.assignedDates)
+  const removed = new Set(input.removedDates ?? [])
   const gaps = new Map<string, string[]>()
   for (const g of input.gapDates) gaps.set(g.date, [...(gaps.get(g.date) ?? []), g.lane])
   const out: UncoveredDay[] = []
   for (let d = input.start; d <= input.end; d = addDay(d)) {
+    // A removal owns its days outright: whatever the older plan said is gone.
+    if (removed.has(d)) { out.push({ date: d, reason: 'removed_by_captain' }); continue }
     const charter = input.charters.find(c => c.start_date <= d && d <= c.end_date)
     if (charter) { out.push({ date: d, reason: 'charter_pause', charter: charter.label, resumes: addDay(charter.end_date) }); continue }
     // A day can be partly covered (one lane of two); report the lanes that were not.

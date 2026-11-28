@@ -60,3 +60,22 @@ The clear marker has to be honoured by **everything that resolves which version 
 
 `visibleVersions(admin, vesselId, rows)` in `_shared/rota_data.ts` is now the single place that answers "which generations does the rota consist of", and both functions go through it. A fairness reset is deliberately *not* a reason to hide a version: that reset keeps the rota on screen and only restarts the scores.
 
+
+## Remove a window (28 November 2026)
+
+Captain's request: *"I generated January, now I want to delete the January schedule only."* Settings → Account → **Remove watches** offers the three window shapes from the regenerate dialog (weeks ahead, a month, a date range; `GenerationWindowPicker` with `purpose="remove"`), with the same caps: at most **91 days**, and a begun window **starts today**, because a watch already stood is history (Clear all watches, or a past-watch record, handles that).
+
+It is a fourth `restore-rota` action and is no more a delete than the others:
+
+```
+{ action: 'remove_range', start_date, end_date }   -> writes an EMPTY version over the window
+{ action: 'undo_removal', source_schedule_id }      -> drops that empty version again
+```
+
+- **Mechanism.** `apply_rota_restore` (migration `20261128050000`) inserts a `schedules` row covering exactly the window, with no assignments, `is_current = false` and `rota_snapshot = { removed: true, removed_watches, lanes: [], scheduled_dates: [], opportunities: [] }`. Under the per-date winner rule it is the newest generation covering those days, so they read as **unscheduled everywhere**: the calendar (`resolveRota`), the fairness replay (`canonicalHistory`), a later generation's retained tail, override and import ownership (`visibleVersions`). Days outside the window are untouched, and so is the version it hides: its watches stay in `watch_assignments` and in Schedule History.
+- **Fairness** is the ordinary replay, priced with the pending empty version in `RotaPatch.versions` before anything is written.
+- **Regenerating** the window later simply wins it back, because the new generation is newer.
+- **Undo** deletes the empty row, which is the only row this RPC ever deletes. It is refused if watches have since been recorded on it (a past-watch import amends whichever version owns the date). The days then fall back to whatever owned them before, or to anything generated over them since.
+- **Not live.** A removal is never `is_current`: the live schedule, its lanes and exports stay as they were. Schedule History labels it "Watches removed" and does not offer "Make this the live schedule" for it.
+- **Refused** while the calendar is cleared (restore first), and when the window holds no watches.
+- **Schedule assistant.** `schedule-chat` hides the current schedule's watches on removed days and labels those days `removed_by_captain`. Like a charter pause, that is never called a gap.

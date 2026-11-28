@@ -11,7 +11,7 @@ import { AlertTriangle, ArrowLeft, History, Loader2, RotateCcw, X } from 'lucide
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthGate'
 import { WatchCalendar } from './WatchCalendar'
-import { deriveScheduleVersions, type HistSchedule } from './scheduleVersions'
+import { deriveScheduleVersions, isRemoval, type HistSchedule } from './scheduleVersions'
 import { dashboardKey, scheduleLanes, type Assignment, type DashboardData, type Lane } from './useDashboardData'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -127,14 +127,15 @@ export function ScheduleHistoryButton({ data, onRestored }: { data: DashboardDat
                             <p className="flex items-center gap-ws-2 text-ws-sm font-medium text-ws-text">
                               <span className="font-mono text-ws-gold">v{v.version}</span>
                               {v.is_current && <span className="rounded-ws-full border border-ws-gold px-ws-2 font-mono text-ws-xs uppercase tracking-ws-wide text-ws-gold">Current</span>}
+                              {isRemoval(v) && <span className="rounded-ws-full border border-ws-line-strong px-ws-2 font-mono text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">Watches removed</span>}
                             </p>
                             <p className="mt-ws-1 text-ws-xs text-ws-text-muted">
-                              Generated {format(parseISO(v.generated_at), 'd MMM yyyy, HH:mm')} · covers {format(parseISO(v.start_date), 'd MMM')}–{format(parseISO(v.end_date), 'd MMM yyyy')}
+                              {isRemoval(v) ? 'Removed' : 'Generated'} {format(parseISO(v.generated_at), 'd MMM yyyy, HH:mm')} · covers {format(parseISO(v.start_date), 'd MMM')}–{format(parseISO(v.end_date), 'd MMM yyyy')}
                             </p>
                           </div>
                           <span className="font-mono text-ws-xs text-ws-text-faint">open →</span>
                         </button>
-                        {!v.is_current && (
+                        {!v.is_current && !isRemoval(v) && (
                           <button
                             type="button"
                             onClick={() => { setRestoring(v); setRestoreError(null) }}

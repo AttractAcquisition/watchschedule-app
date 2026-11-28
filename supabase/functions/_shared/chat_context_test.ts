@@ -28,3 +28,8 @@ Deno.test('a charter wins over a gap event on the same day, and a covered day is
   const days = uncoveredDays({ start: '2026-12-01', end: '2026-12-03', assignedDates: ['2026-12-01'], gapDates: [{ date: '2026-12-02', lane: 'L' }], charters: [{ label: null, start_date: '2026-12-02', end_date: '2026-12-02' }], includeWeekends: true })
   assert.deepEqual(days.map(d => [d.date, d.reason]), [['2026-12-02', 'charter_pause'], ['2026-12-03', 'not_planned']])
 })
+
+Deno.test('days the captain removed are named as removed, never as a gap or unplanned', () => {
+  const days = uncoveredDays({ start: '2027-01-01', end: '2027-01-04', assignedDates: ['2027-01-01'], gapDates: [{ date: '2027-01-03', lane: 'L' }], charters: [], includeWeekends: true, removedDates: ['2027-01-02', '2027-01-03', '2027-01-04'] })
+  assert.deepEqual(groupUncovered(days), [{ from: '2027-01-02', to: '2027-01-04', reason: 'removed_by_captain' }])
+})

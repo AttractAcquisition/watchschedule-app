@@ -171,3 +171,16 @@ describe('resolveRota — history survives regeneration', () => {
     expect(crewOn(resolved, '2026-11-05')).toBe('ana')
   })
 })
+
+describe('a "Remove watches" version (28 Nov 2026)', () => {
+  it('empties exactly its window on the calendar, assignments and rostered days alike', () => {
+    const versions = [
+      { id: 'gen', start_date: '2026-12-01', end_date: '2027-02-28', generated_at: '2026-11-20T10:00:00Z', rota_snapshot: { scheduled_dates: ['2026-12-15', '2027-01-15', '2027-02-01'] } },
+      { id: 'removal', start_date: '2027-01-01', end_date: '2027-01-31', generated_at: '2026-11-28T10:00:00Z', rota_snapshot: { removed: true, scheduled_dates: [], lanes: [] } },
+    ]
+    const row = (d: string) => ({ schedule_id: 'gen', lane_id: 'l1', crew_id: 'c1', watch_date: d, day_type: 'weekday' as const, is_friday: false })
+    const r = resolveRota({ versions, rows: ['2026-12-15', '2027-01-15', '2027-02-01'].map(row), lanes: [{ id: 'l1', position: 1 }] })
+    expect(r.assignments.map((a) => a.watch_date)).toEqual(['2026-12-15', '2027-02-01'])
+    expect(r.scheduledDates).toEqual(['2026-12-15', '2027-02-01'])
+  })
+})
