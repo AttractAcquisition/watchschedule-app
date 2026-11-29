@@ -45,9 +45,10 @@ Deno.serve(async req => {
       if (!validISODate(start) || !validISODate(end)) throw new Error('Choose a valid window to remove.')
       const window = removalWindow(start, end, new Date().toISOString().slice(0, 10))
       if ('error' in window) throw new Error(window.error)
-      const { data: cleared, error: ve } = await admin.from('vessels').select('calendar_cleared_at').eq('id', vesselId).single()
-      if (ve) throw ve
-      if (cleared.calendar_cleared_at) throw new Error('The calendar is cleared. Restore it first, then remove the window you no longer want.')
+      // A clear marker only hides generations made BEFORE it; anything generated
+      // since is on the calendar, so a removal works behind a marker too. It
+      // counts and removes only visible watches (visibleVersions below), and the
+      // empty version it writes is newer than the marker, so it is visible.
       const [{ data: schedRows, error: se }, { data: rows, error: ae }] = await Promise.all([
         admin.from('schedules').select('id,start_date,end_date,generated_at').eq('vessel_id', vesselId),
         admin.from('watch_assignments').select('schedule_id,watch_date').eq('vessel_id', vesselId).gte('watch_date', window.start).lte('watch_date', window.end),

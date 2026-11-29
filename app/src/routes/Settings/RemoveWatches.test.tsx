@@ -14,9 +14,9 @@ vi.mock('../../lib/supabase', () => ({
 }))
 vi.mock('../../auth/AuthGate', () => ({ useAuth: () => ({ profile: { vessel_id: 'v1' } }) }))
 
-const renderIt = (cleared = false) => {
+const renderIt = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><RemoveWatches cleared={cleared} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><RemoveWatches /></QueryClientProvider>)
 }
 
 describe('RemoveWatches', () => {
@@ -49,9 +49,12 @@ describe('RemoveWatches', () => {
     expect(screen.getAllByRole('button', { name: /undo/i })).toHaveLength(1)
   })
 
-  it('offers nothing to remove while the calendar is cleared', () => {
-    renderIt(true)
-    expect(screen.queryByRole('button', { name: /remove these watches/i })).toBeNull()
-    expect(screen.getByText(/Restore it first/i)).toBeInTheDocument()
+  // Production, Legacy 4 (29 Nov 2026): the calendar was cleared on 24 Nov and
+  // December and January generated afterwards. Those are on the calendar, so
+  // the old marker must not block removing them.
+  it('is always offered — a past clear marker does not block it', () => {
+    renderIt()
+    expect(screen.getByRole('button', { name: /remove these watches/i })).toBeInTheDocument()
+    expect(screen.queryByText(/Restore it first/i)).toBeNull()
   })
 })

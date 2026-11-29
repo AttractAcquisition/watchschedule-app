@@ -7,12 +7,20 @@
 // see are worse than no scores.
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { format, parseISO } from 'date-fns'
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthGate'
 import { dashboardKey } from '../Dashboard/useDashboardData'
 
-export function CalendarReset({ cleared, onChanged }: { cleared: boolean; onChanged?: () => void }) {
+// A clear hides only the generations made BEFORE it. Anything generated since
+// is on the calendar as normal (production, 29 Nov 2026: a vessel cleared on
+// 24 Nov had since generated December and January, while this panel still said
+// "every stored watch is hidden"). So the panel names the date, offers Restore
+// for what it hid, and still offers a fresh clear for what came after.
+export function CalendarReset({ clearedAt, onChanged }: { clearedAt: string | null; onChanged?: () => void }) {
+  const cleared = !!clearedAt
+  const when = clearedAt ? format(parseISO(clearedAt), 'd MMM yyyy, HH:mm') : ''
   const { profile } = useAuth()
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
@@ -45,26 +53,30 @@ export function CalendarReset({ cleared, onChanged }: { cleared: boolean; onChan
 
   return <section className="rounded-ws-md border border-ws-line bg-ws-steel p-ws-5 shadow-ws-md">
     <p className="ws-eyebrow">— Calendar</p>
-    <h2 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">{cleared ? 'Calendar cleared' : 'Clear the calendar'}</h2>
+    <h2 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Clear the calendar</h2>
     <p className="mt-ws-2 max-w-2xl text-ws-sm text-ws-text-muted">
-      {cleared
-        ? 'Every stored watch is hidden from the calendar and excluded from fairness. Nothing was deleted — Schedule History still lists every generation, and you can put them all back.'
-        : 'Hide every watch on the calendar and stop them counting towards fairness. Nothing is deleted: Schedule History keeps every generation, and this can be undone.'}
+      Hide every watch on the calendar and stop them counting towards fairness. Nothing is deleted: Schedule History keeps every generation, and this can be undone.
     </p>
+    {cleared && (
+      <p className="mt-ws-3 max-w-2xl text-ws-sm text-ws-text">
+        You cleared the calendar on {when}. Watches generated before then are hidden; anything generated since is on the calendar as normal.
+      </p>
+    )}
     {error && <p role="alert" className="mt-ws-3 text-ws-sm text-ws-alert">{error}</p>}
     {notice && <p role="status" className="mt-ws-3 text-ws-sm text-ws-ok">{notice}</p>}
-    {cleared ? (
-      <button type="button" onClick={() => run('restore_calendar')} disabled={busy}
-        className="mt-ws-4 flex items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-colors hover:border-ws-gold hover:text-ws-gold disabled:opacity-60">
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden />}
-        Restore cleared watches
-      </button>
-    ) : (
-      <button type="button" onClick={() => { setConfirming(true); setNotice(null) }}
-        className="mt-ws-4 flex items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-colors hover:border-ws-warn hover:text-ws-warn">
+    <div className="mt-ws-4 flex flex-wrap gap-ws-3">
+      {cleared && (
+        <button type="button" onClick={() => run('restore_calendar')} disabled={busy}
+          className="flex items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-colors hover:border-ws-gold hover:text-ws-gold disabled:opacity-60">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden />}
+          Restore cleared watches
+        </button>
+      )}
+      <button type="button" onClick={() => { setConfirming(true); setNotice(null) }} disabled={busy}
+        className="flex items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-colors hover:border-ws-warn hover:text-ws-warn disabled:opacity-60">
         <AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden /> Clear all watches
       </button>
-    )}
+    </div>
     {confirming && <div className="fixed inset-0 z-50 flex items-center justify-center bg-ws-navy-deep/70 p-ws-5" role="dialog" aria-modal="true" aria-labelledby="calendar-reset-title">
       <div className="w-full max-w-md rounded-ws-lg border border-ws-line bg-ws-steel-2 p-ws-5 shadow-ws-lg">
         <p className="ws-eyebrow">— Clear the calendar</p>
