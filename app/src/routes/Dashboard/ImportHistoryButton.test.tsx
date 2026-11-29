@@ -18,7 +18,7 @@ const data = {
   assignments: [], scheduledDates: [], ledger: [], crew,
   lanes: [{ id: 'l1', kind: 'dept', department: null, label: 'Lane 1', active: true }],
   crewById: new Map(crew.map((c) => [c.id, c])), charters: [], leave: [],
-  settingsUpdatedAt: null, plannedStart: null, hasPriorRota: false,
+  settingsUpdatedAt: null, plannedStart: null,
 } as unknown as DashboardData
 
 const renderIt = (onImported = vi.fn()) => {

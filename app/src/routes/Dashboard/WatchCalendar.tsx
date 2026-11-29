@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import {
-  addDays, addMonths, differenceInCalendarDays, eachDayOfInterval, endOfMonth,
+  addDays, addMonths, eachDayOfInterval, endOfMonth,
   format, isFriday, isToday, isWeekend, parseISO, startOfMonth, startOfWeek,
 } from 'date-fns'
 import { shortName } from './fairness'
@@ -159,18 +159,17 @@ export function WatchCalendar({
   }
 
   const today = fmt(new Date())
-  // A schedule that has not STARTED is planned, not broken — it must not read
-  // like an expired one (schedule.md §5.1, frontend.md §4.5).
-  const notStarted = today < data.schedule.start_date
+  // A schedule that has not STARTED is planned, not broken (schedule.md §5.1,
+  // frontend.md §4.5), so only an expired one raises a notice.
   const expired = today > data.schedule.end_date
   const range = `${format(parseISO(data.schedule.start_date), 'd MMM yyyy')} – ${format(parseISO(data.schedule.end_date), 'd MMM yyyy')}`
-  const daysAway = differenceInCalendarDays(parseISO(data.schedule.start_date), parseISO(today))
-  const coverageNotice = !(notStarted || expired)
+  // Only an EXPIRED schedule raises a notice. A schedule planned ahead used to
+  // announce "starts <date> — N days away"; the owner removed it (28 Nov 2026):
+  // the calendar already shows the earlier rota up to the start date.
+  const coverageNotice = !expired
     || (coverageWarningDismissedAt && data.schedule.generated_at <= coverageWarningDismissedAt)
     ? null
-    : notStarted
-      ? `Watch schedule starts ${format(parseISO(data.schedule.start_date), 'd MMM yyyy')} — ${daysAway} ${daysAway === 1 ? 'day' : 'days'} away.${data.hasPriorRota ? ' Days before then show your previous rota.' : ''}`
-      : `Current schedule covered ${range}. Regenerate to cover today.`
+    : `Current schedule covered ${range}. Regenerate to cover today.`
 
   const header = (periodLabel: string) => (
     <div className="flex flex-wrap items-center justify-between gap-ws-3">

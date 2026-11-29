@@ -53,8 +53,6 @@ export interface DashboardData {
    * calendar says so rather than looking like a vessel that never generated.
    */
   calendarCleared: boolean
-  /** True when a superseded generation still supplies days the calendar shows. */
-  hasPriorRota: boolean
 }
 
 export const dashboardKey = (vesselId: string | undefined) => ['dashboard', vesselId] as const
@@ -133,7 +131,6 @@ export function useDashboardData(vesselId: string | undefined) {
         settingsUpdatedAt: settings?.updated_at ?? null,
         plannedStart: sched && sched.start_date > today ? sched.start_date : null,
         calendarCleared: !!clearedAt,
-        hasPriorRota: !!sched && resolved.assignments.some((a) => a.watch_date < sched.start_date),
       }
     },
     staleTime: 30_000,
