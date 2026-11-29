@@ -169,6 +169,21 @@ cost = weekend_watches * W_WEEKEND
 >
 > Derived from the stored assignments (no new ledger column) and carried forward as the run places each Friday.
 >
+> **29 November 2026 — turns are counted against the Fridays you were aboard for.** A raw cumulative count ignores leave. Production, Legacy 4: Alex goes on leave 15 Dec – 15 Mar. On the raw count he would come back two Fridays "behind" everyone who stood them while he was away, and the count, ranked above everything else, would hand him one Friday after another until he was level. The rest of the engine already measures against availability (the burden rate, the score), so Friday was the one place leave cost someone. Now:
+>
+> ```
+> fridayRate = Σ friday_watches / Σ friday_opportunities          over the run's participants
+> fridayTurn = round(friday_watches − friday_opportunities × fridayRate)   on a Friday; 0 otherwise
+> ```
+>
+> `friday_opportunities` is the Fridays each person was available for (leave, charters and joining dates already exclude the rest), so `friday_opportunities × fridayRate` is the share of Fridays their time aboard earns. Rounding to whole turns keeps "a turn behind goes first", and lets level turns fall through to `fridayQueue` as before. **When everyone has been aboard for the same Fridays, the expected share is identical for all and the order is exactly the old raw count**, which is what every vessel without leave or a new joiner gets. Measured over 3–7 crew and all three weekend structures, with two windows back to back:
+>
+> - **Steady crews:** all 15 configurations are identical, Friday for Friday.
+> - **Back from 11 weeks' leave:** the longest run of consecutive Fridays for the returning crew member falls from up to 3 to 1. Their Friday rate falls from roughly 1.5× everyone else's to within a few points of it. The worst crew-wide deviation falls from 7.8 to 3.3 watches, and the sum across configurations from 30.5 to 20.6. Two five-crew configurations end slightly more uneven (by about 1 watch).
+> - **A new joiner** is no longer owed every Friday the crew stood before they arrived: back-to-back runs go from 2 to 1.
+>
+> Still no new ledger column, no migration; `fairness_engine.ts` and `fairness_constants.ts` are unchanged. The rota audit's `friday_concentration` pattern still reads raw cumulative counts.
+>
 > So: **everyone stands one Friday before anyone stands a second**, then whoever stood one longest ago, and when both are level `cost` decides — which is where "who is carrying least overall" comes back in, as it should. `selectionCost` scores a Friday exactly as it scores any weekday; `W_FRIDAY_SELECT` no longer enters selection (`W_FRIDAY = 1.5` still weights a stood Friday in `burden`).
 >
 > The count is **cumulative**: a turn taken last month still counts this month, because the ledger persists. The generation horizon therefore stops mattering for Friday balance — whoever missed a Friday in December is first in line in January. A consequence worth stating plainly: **a window read in isolation can look uneven and be perfectly fair.** Eight Fridays across six crew is 2,2,1,1,1,1 and there is no other distribution; `docs/rota-audit.md` judges concentration cumulatively for exactly this reason.

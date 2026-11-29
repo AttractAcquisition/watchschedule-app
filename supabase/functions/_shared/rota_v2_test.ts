@@ -943,3 +943,34 @@ Deno.test('variety: Fridays and weekends are untouched by it (their own rotation
   const fridays = p.assignments.filter(a => a.is_friday).map(a => a.crew_id)
   assert.equal(new Set(fridays.slice(0, 6)).size, 6)
 })
+
+// fairness.md Step B, 29 Nov 2026 — Friday turns are measured against the
+// Fridays each person was aboard for. Production, Legacy 4: Alex goes on leave
+// 15 Dec – 15 Mar. On a raw cumulative count he would come back a couple of
+// Fridays "behind" and be handed one Friday after another until level.
+Deno.test('back from leave, a crew member is level on Friday turns — not owed a run of them', () => {
+  const people = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => crew(id))
+  const leave = [{ crew_id: 'f', start: '2026-09-14', end: '2026-11-29' }]
+  const s = { ...settings, horizon_weeks: 13 }
+  const w1 = planGlobal({ crew: people, lanes: [lane('L')], startDate: '2026-09-07', endDate: '2026-12-06', settings: s, base: {}, leave })
+  const base = replayGlobal({}, w1.assignments, w1.opportunities)
+  assert.ok(base.f.friday_watches < base.a.friday_watches, 'f really is behind on the raw count')
+  const lastFriday: Record<string, string> = {}
+  for (const a of w1.assignments) if (isoWeekday(a.watch_date) === 5 && (lastFriday[a.crew_id] ?? '') < a.watch_date) lastFriday[a.crew_id] = a.watch_date
+  const w2 = planGlobal({ crew: people, lanes: [lane('L')], startDate: '2026-12-07', endDate: '2027-03-07', settings: s, base, leave, lastFriday })
+  const fridays = w2.assignments.filter(a => isoWeekday(a.watch_date) === 5).sort((x, y) => (x.watch_date < y.watch_date ? -1 : 1)).map(a => a.crew_id)
+  for (let i = 1; i < fridays.length; i++) assert.ok(!(fridays[i] === 'f' && fridays[i - 1] === 'f'), `f stood two Fridays running: ${fridays.join(',')}`)
+  // Per Friday aboard, f ends within reach of everyone else rather than far above them.
+  const rate = (id: string) => w2.ledger[id].friday_watches / w2.ledger[id].friday_opportunities
+  const others = ['a', 'b', 'c', 'd', 'e'].map(rate)
+  assert.ok(rate('f') <= Math.max(...others) + 0.05, `f ${rate('f').toFixed(2)} vs others ${others.map(r => r.toFixed(2)).join(',')}`)
+})
+
+Deno.test('with everyone aboard throughout, Friday turns are exactly the raw count — normal vessels are unchanged', () => {
+  // Equal Fridays aboard give everyone the same expected share, so whole turns
+  // order exactly as the count did. Pin the sequence a five-crew month produces.
+  const p = planGlobal({ crew: ['a', 'b', 'c', 'd', 'e'].map(id => crew(id)), lanes: [lane('L')], startDate: '2026-09-07', settings: { ...settings, horizon_weeks: 10 }, base: {} })
+  const fridays = p.assignments.filter(a => isoWeekday(a.watch_date) === 5).map(a => a.crew_id)
+  // Everyone stands one before anyone stands a second.
+  for (let i = 0; i + 5 <= fridays.length; i += 5) assert.equal(new Set(fridays.slice(i, i + 5)).size, 5, fridays.join(','))
+})

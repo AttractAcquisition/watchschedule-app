@@ -347,6 +347,27 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
     const pinnedOnFollowingMonday = (id: string) =>
       !!mondayAfterBlock && isoWeekday(mondayAfterBlock) === 1
       && scheduled(mondayAfterBlock) && isPinnedOn(id, mondayAfterBlock)
+    // Friday turns are measured against the Fridays each person was ABOARD for
+    // (fairness.md Step B, 29 November 2026). The vessel's Friday rate is
+    // Fridays stood per Friday available, across everyone; a crew member's
+    // "turns" are the Fridays they stood minus the share their own available
+    // Fridays would earn at that rate, rounded to whole turns. When everyone has
+    // been aboard for the same Fridays the expected share is identical for all,
+    // so the order is exactly the old raw count. Leave stops a person's share
+    // accruing: back from three months away they are level, not three turns
+    // behind and owed every Friday in a row. Computed only on a Friday.
+    const fridayRate = (() => {
+      if (wd !== 5) return 0
+      let stoodFridays = 0, availableFridays = 0
+      for (const id of participants) {
+        const e = ledger[id]
+        if (!e) continue
+        stoodFridays += e.friday_watches
+        availableFridays += e.friday_opportunities
+      }
+      return availableFridays > 0 ? stoodFridays / availableFridays : 0
+    })()
+    const fridayTurns = (e: LedgerEntry) => Math.floor(e.friday_watches - e.friday_opportunities * fridayRate + 0.5 + 1e-9)
     type Candidate = { id: string; relaxed: number; adjacent: number; sameWeekday: number; relaxedKind: 'monday' | 'friday' | 'week' | null; fridayTurn: number; fridayQueue: string; cost: number; total: number; scarce: number; last: string; consecutive: number }
     const compare = (a: Candidate, b: Candidate) => a.relaxed - b.relaxed || a.adjacent - b.adjacent || a.fridayTurn - b.fridayTurn || cmp(a.fridayQueue, b.fridayQueue) || a.sameWeekday - b.sameWeekday || a.cost - b.cost || priorityOf(a.id) - priorityOf(b.id) || a.total - b.total || a.scarce - b.scarce || cmp(a.last, b.last) || a.consecutive - b.consecutive || tieRank.get(a.id)! - tieRank.get(b.id)!
     const rank = (id: string): Candidate => {
@@ -367,9 +388,10 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
         // before how much anyone is carrying. Everyone stands one before
         // anyone stands a second; `cost` then decides between equal turns,
         // which is where "who is carrying least overall" comes back in.
-        // Cumulative, so a turn taken last month still counts this month.
+        // Cumulative, so a turn taken last month still counts this month —
+        // measured against the Fridays this person was aboard for (above).
         // Zero on every other day, so no other decision is affected.
-        fridayTurn: wd === 5 ? (ledger[id] ?? zeroEntry(id)).friday_watches : 0,
+        fridayTurn: wd === 5 ? fridayTurns(ledger[id] ?? zeroEntry(id)) : 0,
         // Equal turns -> back of the queue. Silvio stood 18 Dec, so on 25 Dec
         // he sorts behind everyone whose last Friday is older, which is what
         // stopped two Fridays running. Empty = never stood one = first.
