@@ -202,8 +202,8 @@ export default function Settings() {
         <AccountProfileForm />
         <VesselIdentityForm />
         <FairnessReset />
-        <RemoveWatches cleared={!!vesselNotices?.calendar_cleared_at} />
-        <CalendarReset cleared={!!vesselNotices?.calendar_cleared_at} onChanged={() => queryClient.invalidateQueries({ queryKey: ['vessel_notices', vesselId] })} />
+        <RemoveWatches />
+        <CalendarReset clearedAt={vesselNotices?.calendar_cleared_at ?? null} onChanged={() => queryClient.invalidateQueries({ queryKey: ['vessel_notices', vesselId] })} />
           </>}
 
       {/* Plan — Watch Schedule is free (28 Nov 2026). The tab keeps its

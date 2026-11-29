@@ -25,7 +25,7 @@ interface Removal { id: string; start_date: string; end_date: string; generated_
 
 const span = (start: string, end: string) => `${format(parseISO(start), 'd MMM')} – ${format(parseISO(end), 'd MMM yyyy')}`
 
-export function RemoveWatches({ cleared }: { cleared: boolean }) {
+export function RemoveWatches() {
   const { profile } = useAuth()
   const vesselId = profile?.vessel_id ?? undefined
   const queryClient = useQueryClient()
@@ -79,17 +79,13 @@ export function RemoveWatches({ cleared }: { cleared: boolean }) {
       ready, or undo the removal below.
     </p>
 
-    {cleared ? (
-      <p className="mt-ws-4 text-ws-sm text-ws-text-muted">The calendar is cleared. Restore it first, then remove the window you no longer want.</p>
-    ) : (
-      <div className="mt-ws-4 max-w-md">
-        <GenerationWindowPicker value={window_} onChange={(w) => { setWindow(w); setNotice(null) }} purpose="remove" />
-        <button type="button" disabled={!!problem || !!busy} onClick={() => { setConfirming(true); setNotice(null); setError(null) }}
-          className="mt-ws-4 flex items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-colors hover:border-ws-warn hover:text-ws-warn disabled:opacity-60">
-          <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden /> Remove these watches
-        </button>
-      </div>
-    )}
+    <div className="mt-ws-4 max-w-md">
+      <GenerationWindowPicker value={window_} onChange={(w) => { setWindow(w); setNotice(null) }} purpose="remove" />
+      <button type="button" disabled={!!problem || !!busy} onClick={() => { setConfirming(true); setNotice(null); setError(null) }}
+        className="mt-ws-4 flex items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-colors hover:border-ws-warn hover:text-ws-warn disabled:opacity-60">
+        <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden /> Remove these watches
+      </button>
+    </div>
 
     {error && <p role="alert" className="mt-ws-3 text-ws-sm text-ws-alert">{error}</p>}
     {notice && <p role="status" className="mt-ws-3 text-ws-sm text-ws-ok">{notice}</p>}

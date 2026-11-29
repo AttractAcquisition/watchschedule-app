@@ -10,7 +10,7 @@ vi.mock('../../auth/AuthGate', () => ({ useAuth: () => ({ profile: { vessel_id: 
 
 const renderIt = (cleared: boolean) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><CalendarReset cleared={cleared} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><CalendarReset clearedAt={cleared ? '2026-11-24T13:57:07Z' : null} /></QueryClientProvider>)
 }
 
 describe('CalendarReset', () => {
@@ -39,7 +39,11 @@ describe('CalendarReset', () => {
   it('offers restore once cleared, with no confirm step', async () => {
     invoke.mockResolvedValue({ data: { applied: true }, error: null })
     renderIt(true)
-    expect(screen.queryByRole('button', { name: /clear all watches/i })).not.toBeInTheDocument()
+    // A clear hides only what was generated before it, so the panel says when,
+    // and a fresh clear stays available for anything generated since.
+    expect(screen.getByText(/You cleared the calendar on 24 Nov 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/anything generated since is on the calendar/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /clear all watches/i })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /restore cleared watches/i }))
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('restore-rota', { body: { action: 'restore_calendar' } }))
     expect(await screen.findByRole('status')).toHaveTextContent(/restored/i)
