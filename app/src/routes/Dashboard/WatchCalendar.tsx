@@ -8,11 +8,12 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import {
-  addDays, addMonths, eachDayOfInterval, endOfMonth,
+  addDays, addMonths, addWeeks, differenceInCalendarMonths, differenceInCalendarWeeks, eachDayOfInterval, endOfMonth,
   format, isFriday, isToday, isWeekend, parseISO, startOfMonth, startOfWeek,
 } from 'date-fns'
-import { shortName } from './fairness'
 import type { EditorTarget } from './AssignmentEditor'
+import { ROTA_VIEWS, firstName, savedView, saveView, type RotaView } from './rotaViews'
+import { CrewView, ListView } from './RotaViews'
 import type { DashboardData } from './useDashboardData'
 
 const fmt = (d: Date) => format(d, 'yyyy-MM-dd')
@@ -44,7 +45,7 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
   const editable = !!onEdit && !charter && (planned || recordable)
 
   const base = [
-    dense ? 'min-h-5 px-1 py-px text-center' : compact ? 'min-h-[1.5rem] px-ws-1 py-ws-1 text-center' : 'min-h-[2.75rem] px-ws-2 py-ws-2',
+    dense ? 'min-h-5 px-0 py-px text-center sm:px-1' : compact ? 'min-h-[1.5rem] px-0 py-ws-1 text-center sm:px-ws-1' : 'min-h-[2.75rem] px-ws-2 py-ws-2',
     'block w-full border border-ws-line-faint',
     charter ? 'bg-ws-steel-inset' : weekend ? 'bg-ws-navy' : a ? 'bg-ws-steel-2' : 'bg-ws-steel-inset',
     friday && !charter ? 'border-l-2 border-l-ws-gold-dim' : '',
@@ -65,8 +66,19 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
       {charter ? (
         <span className={`block truncate font-mono italic text-ws-text-muted ${dense ? 'text-[10px] leading-4' : 'text-ws-xs'}`} aria-label={`paused, charter resumes ${resumes}`}>{compact ? '⏸' : 'Paused'}</span>
       ) : crew ? (
-        // Firstname.X (B2 item 3); long names truncate with ellipsis, full name in the title.
-        <span className={`block truncate font-mono font-medium text-ws-text ${dense ? 'text-[10px] leading-4' : compact ? 'text-ws-xs' : 'max-w-[6rem] text-ws-sm'}`}>{shortName(crew.full_name)}</span>
+        // Full names (30 Nov 2026 — a captain copied the whole rota into his own
+        // calendar because the cells read as "just letters"). They wrap rather
+        // than truncate. A phone's month grid has ~50px a day, so there it shows
+        // the first name, and tapping the day opens it with the full name.
+        <span className={`block font-medium leading-tight text-ws-text ${dense ? 'text-[10px]' : compact ? 'text-ws-xs' : 'text-ws-sm'}`}>
+          {compact ? (
+            <>
+              {/* Never split a name mid-word: on a phone it ends in … instead. */}
+              <span className="block overflow-hidden text-clip whitespace-nowrap text-[9px] tracking-tight sm:hidden">{firstName(crew.full_name)}</span>
+              <span className="hidden break-words sm:block">{crew.full_name}</span>
+            </>
+          ) : <span className="break-words">{crew.full_name}</span>}
+        </span>
       ) : isGap ? (
         <span className="font-mono text-ws-xs text-ws-alert" aria-label="gap, no eligible crew">⚠</span>
       ) : (
@@ -98,7 +110,25 @@ export function WatchCalendar({
   dismissingCoverageWarning?: boolean
   onEdit?: (target: EditorTarget) => void
 }) {
+  // Months for Month / List / By crew, weeks for Week. Switching view keeps the
+  // date you were looking at rather than jumping back to today.
   const [offset, setOffset] = useState(0)
+  const [view, setViewState] = useState<RotaView>(() => savedView())
+  const setView = (next: RotaView) => {
+    if (next === view) return
+    // A week that straddles two months belongs to the month of its Thursday
+    // (as ISO weeks do), so Week -> List of 30 Nov – 6 Dec lands on December.
+    const shown = view === 'week'
+      ? addDays(startOfWeek(addWeeks(new Date(), offset), { weekStartsOn: 1 }), 3)
+      : addMonths(new Date(), offset)
+    const now = new Date()
+    // Month -> Week lands on this week when this month is on screen, otherwise
+    // on the first week of the month you were looking at.
+    setOffset(next === 'week'
+      ? (view === 'week' ? offset : offset === 0 ? 0 : differenceInCalendarWeeks(startOfMonth(shown), now, { weekStartsOn: 1 }))
+      : differenceInCalendarMonths(shown, now))
+    setViewState(next); saveView(next)
+  }
 
   // Every date any surviving generation rostered, history included — resolved
   // in useDashboardData under the server's per-date winner rule.
@@ -126,7 +156,7 @@ export function WatchCalendar({
     const byDate = new Map<string, { name: string; detail: string }[]>()
     for (const l of data.leave) {
       const full = data.crewById.get(l.crew_member_id)?.full_name ?? 'Crew'
-      const entry = { name: shortName(full), detail: `${full}, ${range(l.start_date, l.end_date)}` }
+      const entry = { name: full, detail: `${full}, ${range(l.start_date, l.end_date)}` }
       byDate.set(l.start_date, [...(byDate.get(l.start_date) ?? []), entry].sort((x, y) => x.name.localeCompare(y.name)))
     }
     return (date: string) => byDate.get(date) ?? []
@@ -171,10 +201,22 @@ export function WatchCalendar({
     ? null
     : `Current schedule covered ${range}. Regenerate to cover today.`
 
+  const unit = view === 'week' ? 'week' : 'month'
   const header = (periodLabel: string) => (
     <div className="flex flex-wrap items-center justify-between gap-ws-3">
       <p className="ws-eyebrow">— Watch schedule</p>
-      <div className="flex items-center gap-ws-2">
+      <div className="flex flex-wrap items-center gap-ws-2">
+        <div role="radiogroup" aria-label="View as" className="flex rounded-ws-sm border border-ws-line p-px">
+          {ROTA_VIEWS.map((v) => (
+            <button
+              key={v.value} type="button" role="radio" aria-checked={view === v.value}
+              onClick={() => setView(v.value)}
+              className={`min-h-[36px] rounded-ws-sm px-ws-3 text-ws-xs font-medium transition-colors ${view === v.value ? 'bg-ws-gold-ghost text-ws-gold' : 'text-ws-text-muted hover:text-ws-text'}`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
         <div className="flex items-center gap-ws-1">
           <button type="button" onClick={() => setOffset((o) => o - 1)} aria-label="Previous" className="flex h-10 w-10 items-center justify-center rounded-ws-sm text-ws-text-muted hover:bg-ws-steel-3 hover:text-ws-text">
             <ChevronLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden />
@@ -182,8 +224,8 @@ export function WatchCalendar({
           <button
             type="button"
             onClick={() => setOffset(0)}
-            aria-label="Return to the current month"
-            title="Return to the current month"
+            aria-label={`Return to the current ${unit}`}
+            title={`Return to the current ${unit}`}
             className="min-h-[40px] rounded-ws-sm px-ws-3 py-ws-1 font-mono text-ws-sm text-ws-text-muted hover:bg-ws-steel-3 hover:text-ws-text"
           >
             {periodLabel}
@@ -196,7 +238,56 @@ export function WatchCalendar({
     </div>
   )
 
+  const lanesLine = <p className="mt-ws-1 text-ws-xs text-ws-text-faint">{lanes.map(l => l.label + (l.departments?.length ? ': ' + l.departments.join(' / ') : '')).join(' · ')}</p>
+  const notice = coverageNotice && <CoverageNotice text={coverageNotice} onDismiss={onDismissCoverageWarning} dismissing={dismissingCoverageWarning} />
+
+  if (view === 'week') {
+    const weekStart = startOfWeek(addWeeks(anchor, offset), { weekStartsOn: 1 })
+    const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+    const label = `${format(days[0], 'd MMM')} – ${format(days[6], 'd MMM yyyy')}`
+    return (
+      <section className="rounded-ws-md border border-ws-line bg-ws-steel p-ws-5 shadow-ws-md">
+        {header(label)}
+        {lanesLine}
+        {notice}
+        {/* Seven columns from sm up; on a phone the days stack, so every name has a full line. */}
+        <div className="mt-ws-4 grid gap-ws-2 sm:grid-cols-7 sm:gap-ws-1">
+          {days.map((d) => (
+            <div key={fmt(d)} className={`rounded-ws-sm border border-ws-line-faint ${isToday(d) ? 'shadow-ws-glow-gold' : ''}`}>
+              <div className="flex items-center justify-between px-ws-2 pt-ws-1 font-mono text-ws-xs uppercase tracking-ws-wide text-ws-text-muted">
+                <span>{format(d, 'EEE d')}</span>
+                {leaveStartsOn(fmt(d)).length > 0 && <span className="normal-case text-ws-seagreen" title={`Leave starts: ${leaveStartsOn(fmt(d)).map(l => l.detail).join('; ')}`}>🌙</span>}
+              </div>
+              <div className="space-y-px p-ws-1">
+                {lanes.map((lane) => (
+                  <div key={lane.id}>
+                    {lanes.length > 1 && <p className="px-ws-1 text-[10px] uppercase tracking-ws-wide text-ws-text-faint">{lane.label}</p>}
+                    <Cell data={data} lane={lane} date={d} scheduled={scheduled} byKey={byKey} todayISO={today} onEdit={onEdit} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <Legend editable={!!onEdit} />
+      </section>
+    )
+  }
+
   const monthAnchor = addMonths(anchor, offset)
+  if (view === 'list' || view === 'crew') {
+    const start = fmt(startOfMonth(monthAnchor)), end = fmt(endOfMonth(monthAnchor))
+    return (
+      <section className="rounded-ws-md border border-ws-line bg-ws-steel p-ws-5 shadow-ws-md">
+        {header(format(monthAnchor, 'MMMM yyyy'))}
+        {lanesLine}
+        {notice}
+        {view === 'list' ? <ListView data={data} start={start} end={end} /> : <CrewView data={data} start={start} end={end} />}
+        {onEdit && <p className="mt-ws-3 text-ws-xs text-ws-text-faint">To change a watch, switch to Month or Week and click the day.</p>}
+      </section>
+    )
+  }
+
   const gridStart = startOfWeek(startOfMonth(monthAnchor), { weekStartsOn: 1 })
   const gridEnd = addDays(startOfWeek(endOfMonth(monthAnchor), { weekStartsOn: 1 }), 6)
   const allDays = eachDayOfInterval({ start: gridStart, end: gridEnd })
@@ -208,8 +299,8 @@ export function WatchCalendar({
   return (
     <section className={`rounded-ws-md border border-ws-line bg-ws-steel shadow-ws-md ${denseMonth ? 'p-ws-4' : 'p-ws-5'}`}>
       {header(format(monthAnchor, 'MMMM yyyy'))}
-      <p className="mt-ws-1 text-ws-xs text-ws-text-faint">{lanes.map(l => l.label + (l.departments?.length ? ': ' + l.departments.join(' / ') : '')).join(' · ')}</p>
-      {coverageNotice && <CoverageNotice text={coverageNotice} onDismiss={onDismissCoverageWarning} dismissing={dismissingCoverageWarning} />}
+      {lanesLine}
+      {notice}
       <div className={`grid grid-cols-7 font-mono text-ws-xs uppercase tracking-ws-wide text-ws-text-muted ${denseMonth ? 'mt-ws-3 gap-px' : 'mt-ws-4 gap-ws-1'}`}>
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="px-ws-1 text-center">{d}</div>)}
       </div>
@@ -223,7 +314,7 @@ export function WatchCalendar({
                 return (
                   <div key={fmt(d)} className={`rounded-ws-sm ${inMonth ? '' : 'opacity-40'}`}>
                     <DayHeader date={d} leaving={leaveStartsOn(fmt(d))} />
-                    <div className="space-y-px p-ws-1">
+                    <div className="space-y-px p-0 sm:p-ws-1">
                       {lanes.map((lane) => <Cell key={lane.id} data={data} lane={lane} date={d} scheduled={scheduled} byKey={byKey} todayISO={today} compact dense={denseMonth} onEdit={onEdit} />)}
                     </div>
                   </div>
@@ -248,7 +339,9 @@ function DayHeader({ date, leaving }: { date: Date; leaving: { name: string; det
           title={`Leave starts: ${detail}`}
           aria-label={`${format(date, 'd MMMM')}: leave starts — ${detail}`}
         >
-          🌙 {leaving.length === 1 ? leaving[0].name : `${leaving.length} away`}
+          🌙 {leaving.length === 1
+            ? <><span className="sm:hidden">{firstName(leaving[0].name)}</span><span className="hidden sm:inline">{leaving[0].name}</span></>
+            : `${leaving.length} away`}
         </span>
       ) : <span />}
       <span className="shrink-0">{format(date, 'd')}</span>

@@ -199,6 +199,10 @@ Top bar (`branding.md`), then two primary regions plus actions.
   - Only an ended window raises a notice: "Current schedule covered `<range>` — regenerate to cover today." A future window raises **none** (28 November 2026 — the "Watch schedule starts `<date>` — N days away" banner was removed at the owner's request; the calendar itself shows the earlier rota up to the start date).
   - **The superseded rota stays on the calendar.** The previous schedule's rows persist (`is_current = false`), so the dashboard shows them for dates the planned window does not cover. Planning December in October must never blank out November's rota. See **§4.5a** — this is one case of the general rule, not a special case of its own.
 
+#### §4.5b Views and full names (30 November 2026)
+
+The calendar shows **full names** and has a **View as** switch: Month, Week, List and By crew. Month and Week are editable; List and By crew are read-only. A phone's month grid shows first names. See [print-and-export.md](print-and-export.md) §1. These are arrangements of the same canonical rota (§4.5a); none of them re-derives one.
+
 #### §4.5a The calendar reads every generation, not just the current one (24 November 2026)
 
 Regeneration **never deletes** the rota it replaces: `publish_rota` flips `is_current = false` and inserts a new `schedules` row, leaving the superseded row's `watch_assignments` intact. Those watches were stood, they still count towards fairness (`canonicalHistory` replays them), and the captain must still be able to see them.
