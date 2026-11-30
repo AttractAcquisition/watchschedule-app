@@ -47,3 +47,25 @@ Everything here is **arrangement and formatting of the canonical rota the calend
   - a footer reading "Made with Watch Schedule · watchschedule.com · generated …".
   - It appears on every print, the fairness report included. The vessel name stays the headline.
 - **Same data as the screen:** the formats read `rotaViews.ts` and the canonical assignments, the same source as the screen views. Printing re-derives nothing. "Save as PDF" is still chosen in the browser's own print dialog.
+
+## 3. Add to calendar: Apple, Outlook, Google (PR 3)
+
+- **One file format serves all three.** Apple Calendar, Outlook and Google Calendar import an iCalendar (`.ics`, RFC 5545) file, so this is one export. The dialog gives a line of instructions per app:
+  - **Apple:** open the file; on an iPhone, "Add All".
+  - **Outlook:** open the file, or Add calendar → Upload from file.
+  - **Google:** on a computer, Settings → Import & export → Import.
+- **"Add to calendar…"** sits in the dashboard's ⋯ menu, beside Print. It offers:
+  - **Whose watches:** the whole vessel, or one crew member's own;
+  - **Period:** a month, or a date range of up to a year;
+  - **Include charter pauses:** each charter as one all-day "Charter · label (rotation paused)" event.
+- **Every watch is an all-day event.**
+  - The vessel file uses "Watch · Full Name (Lane)", with the lane shown only on multi-lane vessels.
+  - A personal file uses "On watch · Lane"; the calendar is named after the person and the vessel.
+  - Events are `TRANSP:TRANSPARENT`, so a watch doesn't mark the day as busy.
+- **Stable identifiers.** `UID = <scope>-<lane id>-<yyyymmdd>@watchschedule.com`, where the scope is `vessel` or `crew-<id>`.
+  - Importing again after a regenerate updates the same events instead of duplicating them. Apple and Outlook honour this; Google mostly does.
+  - A watch removed since an import is not deleted from the calendar by a file. That is what the live subscription link (§4) is for.
+- **Builder:** `app/src/lib/icalendar.ts`, pure and dependency-free.
+  - It escapes TEXT, folds lines at 75 octets without splitting a character, uses CRLF line endings, and gives deterministic output for the same input. `calendarExport.ts` adapts the canonical rota to it.
+  - Watches on charter-paused days are left out, as on the calendar.
+  - Verified with an independent parser (Python `icalendar`).
