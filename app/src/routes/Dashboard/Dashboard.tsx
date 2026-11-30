@@ -20,6 +20,7 @@ import { CopyWhatsAppButton } from './CopyWhatsAppButton'
 import { ScheduleHistoryButton } from './ScheduleHistory'
 import { ScheduleChat } from './ScheduleChat'
 import { PrintScheduleDialog } from './PrintScheduleDialog'
+import { CalendarExportDialog } from './CalendarExportDialog'
 import { FairnessExportButtons } from './FairnessExportButtons'
 import { PrintLayer, usePrintWhenSet, type PrintTarget } from './PrintLayer'
 import { SchedulePrintDoc, FairnessPrintDoc, type PrintFormat } from './PrintDocuments'
@@ -122,6 +123,7 @@ export default function Dashboard() {
               <ScheduleHistoryButton data={data} onRestored={() => setFairnessToast(true)} />
               <CopyWhatsAppButton data={data} />
               <PrintScheduleDialog data={data} onPrint={(request) => { setPrintPeriod(request); setPrintTarget('schedule') }} />
+              <CalendarExportDialog data={data} vesselName={vesselName} />
             </div>
           )}
         </div>
