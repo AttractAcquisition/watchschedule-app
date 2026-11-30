@@ -1,9 +1,22 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CalendarExportDialog } from './CalendarExportDialog'
 import { rotaIcs } from './calendarExport'
 import type { DashboardData } from './useDashboardData'
+
+const rpc = vi.fn()
+const feeds = vi.fn()
+vi.mock('../../lib/supabase', () => ({
+  supabase: {
+    rpc: (...a: unknown[]) => rpc(...a),
+    from: () => ({ select: () => ({ eq: () => feeds() }) }),
+  },
+}))
+vi.mock('../../auth/AuthGate', () => ({ useAuth: () => ({ profile: { vessel_id: 'v1' } }) }))
+const renderDialog = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CalendarExportDialog data={data} vesselName="M/Y Test" /></QueryClientProvider>)
+const TOKEN = 'a'.repeat(64)
 
 const crew = [['a', 'Alexander Thomas'], ['j', 'Jessica Kreiner']].map(([id, full_name]) => ({ id, full_name, position: 'Deckhand', department: 'deck', eligible: true }))
 const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-10', '2026-12-11']
@@ -33,11 +46,15 @@ describe('rota → .ics', () => {
 })
 
 describe('CalendarExportDialog', () => {
-  beforeEach(() => { URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn() })
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
+    rpc.mockReset(); feeds.mockReset(); feeds.mockResolvedValue({ data: [], error: null })
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.co')
+  })
 
   it('explains Apple, Outlook and Google, and downloads the chosen scope', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    render(<CalendarExportDialog data={data} vesselName="M/Y Test" />)
+    renderDialog()
     await userEvent.click(screen.getByRole('button', { name: /add to calendar/i }))
     for (const app of ['Apple Calendar', 'Outlook', 'Google Calendar']) expect(screen.getByText(`${app}:`)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-12' } })
@@ -49,12 +66,37 @@ describe('CalendarExportDialog', () => {
   })
 
   it('refuses a range over a year', async () => {
-    render(<CalendarExportDialog data={data} vesselName="M/Y Test" />)
+    renderDialog()
     await userEvent.click(screen.getByRole('button', { name: /add to calendar/i }))
     await userEvent.click(screen.getByRole('radio', { name: 'Date range' }))
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } })
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2028-01-01' } })
     expect(screen.getByRole('alert')).toHaveTextContent(/at most a year/)
     expect(screen.getByRole('button', { name: /download .ics/i })).toBeDisabled()
+  })
+
+  // Owner decision B: a live link that keeps itself up to date.
+  it('creates a private subscription link for the chosen scope', async () => {
+    rpc.mockResolvedValue({ data: TOKEN, error: null })
+    renderDialog()
+    await userEvent.click(screen.getByRole('button', { name: /add to calendar/i }))
+    fireEvent.change(screen.getByLabelText('Whose watches'), { target: { value: 'a' } })
+    await userEvent.click(await screen.findByRole('button', { name: /create subscription link/i }))
+    expect(rpc).toHaveBeenCalledWith('create_calendar_feed', { p_crew: 'a' })
+  })
+
+  it('offers webcal for Apple/Outlook and a copyable https link for Google; reset asks first', async () => {
+    feeds.mockResolvedValue({ data: [{ token: TOKEN, crew_id: null, last_fetched_at: null }], error: null })
+    rpc.mockResolvedValue({ data: 'b'.repeat(64), error: null })
+    renderDialog()
+    await userEvent.click(screen.getByRole('button', { name: /add to calendar/i }))
+    const link = await screen.findByRole('link', { name: /subscribe in apple calendar \/ outlook/i })
+    expect(link.getAttribute('href')).toMatch(new RegExp(`^webcal://.*/functions/v1/calendar-feed/${TOKEN}\\.ics$`))
+    expect((screen.getByLabelText('Subscription link') as HTMLInputElement).value).toMatch(new RegExp(`^https://.*/calendar-feed/${TOKEN}\\.ics$`))
+    await userEvent.click(screen.getByRole('button', { name: /reset link/i }))
+    expect(rpc).not.toHaveBeenCalled()
+    expect(screen.getByText('The old link stops working.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Reset link' }))
+    expect(rpc).toHaveBeenCalledWith('create_calendar_feed', { p_crew: null })
   })
 })

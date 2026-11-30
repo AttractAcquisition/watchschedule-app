@@ -69,3 +69,32 @@ Everything here is **arrangement and formatting of the canonical rota the calend
   - It escapes TEXT, folds lines at 75 octets without splitting a character, uses CRLF line endings, and gives deterministic output for the same input. `calendarExport.ts` adapts the canonical rota to it.
   - Watches on charter-paused days are left out, as on the calendar.
   - Verified with an independent parser (Python `icalendar`).
+
+## 4. Live subscription link (PR 4)
+
+Owner decision B. A downloaded `.ics` is a snapshot. A **subscription** is a link that is added to the calendar app once and **re-fetched by the app on its own schedule**, so regenerations, manual changes and removed watches follow automatically.
+
+**Refresh speed is set by the calendar app, not by us:**
+- Apple and Outlook re-check every few hours. The feed suggests 4 hours (`REFRESH-INTERVAL`).
+- Google can take 8–24 hours.
+
+**Where it lives:** in the "Add to calendar…" dialog, under the download, for the scope chosen there (the whole vessel or one crew member):
+- **Create subscription link**, after which:
+  - **Subscribe in Apple Calendar / Outlook** (a `webcal://` link);
+  - **Copy link (for Google)** (Other calendars → + → From URL);
+  - **Reset link…**, with a confirm step, because the old link stops working;
+  - **Turn off**.
+- It shows when a calendar last fetched the link.
+
+**The link is the key.** Anyone holding it can read that rota, which is how every calendar subscription works. Hence:
+- 244 random bits;
+- one link per scope;
+- reset and turn-off available at any time.
+
+**Server side:**
+- Table `calendar_feeds`, the RPCs `create_calendar_feed` and `revoke_calendar_feed`, and the Edge Function `calendar-feed` (`verify_jwt = false`, vessel derived from the token). See [backend.md](backend.md) §6.10.
+- It runs on the existing Supabase project; there is no separate service to host.
+
+**Same rota and the same builder as the download:**
+- `_shared/icalendar.ts` is byte-identical to `app/src/lib/icalendar.ts`, and a test fails if they drift.
+- The feed serves the canonical rota from 90 days back onwards.

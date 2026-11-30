@@ -11,6 +11,8 @@ import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import type { DashboardData } from './useDashboardData'
 import { defaultPrintMonth, monthBounds, monthsWithRota } from './printPeriod'
 import { downloadFile, rotaIcs } from './calendarExport'
+import { CalendarSubscribe } from './CalendarSubscribe'
+import { useAuth } from '../../auth/AuthGate'
 
 const todayISO = () => new Date().toISOString().slice(0, 10)
 const MAX_DAYS = 366
@@ -24,6 +26,7 @@ export const CALENDAR_APPS: { name: string; how: string }[] = [
 ]
 
 export function CalendarExportDialog({ data, vesselName }: { data: DashboardData; vesselName: string }) {
+  const { profile } = useAuth()
   const [open, setOpen] = useState(false)
   const months = useMemo(() => monthsWithRota(data.scheduledDates, data.assignments), [data.scheduledDates, data.assignments])
   const [mode, setMode] = useState<'month' | 'range'>('month')
@@ -123,10 +126,12 @@ export function CalendarExportDialog({ data, vesselName }: { data: DashboardData
 
             <ul className="mt-ws-3 space-y-ws-1 rounded-ws-sm border border-ws-line bg-ws-steel p-ws-3 text-ws-xs text-ws-text-muted">
               {CALENDAR_APPS.map((a) => <li key={a.name}><span className="font-medium text-ws-text">{a.name}:</span> {a.how}</li>)}
-              <li className="pt-ws-1 text-ws-text-faint">Importing again after a regenerate updates the same events. Imported events don’t follow later changes by themselves.</li>
+              <li className="pt-ws-1 text-ws-text-faint">Importing again after a regenerate updates the same events. A downloaded file is a snapshot — subscribe below to follow later changes.</li>
             </ul>
 
             {done && <p role="status" className="mt-ws-3 text-ws-sm text-ws-ok">{done}</p>}
+
+            <CalendarSubscribe vesselId={profile?.vessel_id ?? undefined} crewId={crewId || null} crewName={crewId ? data.crewById.get(crewId)?.full_name ?? null : null} />
 
             <div className="mt-ws-5 flex justify-end gap-ws-3">
               <button type="button" onClick={() => setOpen(false)} className="rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm text-ws-text transition-all hover:bg-ws-steel-3">Close</button>
