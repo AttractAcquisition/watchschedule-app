@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildIcs, escapeText, foldLine } from './icalendar'
+import appSource from './icalendar.ts?raw'
+import sharedSource from '../../../supabase/functions/_shared/icalendar.ts?raw'
 
 const now = new Date('2026-11-30T12:00:00Z')
 const base = {
@@ -48,5 +50,11 @@ describe('iCalendar (RFC 5545)', () => {
     const ics = buildIcs({ ...base, watches: [], pauses: [{ start: '2027-01-10', end: '2027-01-16', label: 'Owner trip' }] })
     expect(ics).toContain('DTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270117')
     expect(ics).toContain('SUMMARY:Charter · Owner trip (rotation paused)')
+  })
+})
+
+describe('one builder for the file and the live feed', () => {
+  it('app/src/lib/icalendar.ts and supabase/functions/_shared/icalendar.ts are byte-identical', () => {
+    expect(sharedSource).toBe(appSource)
   })
 })

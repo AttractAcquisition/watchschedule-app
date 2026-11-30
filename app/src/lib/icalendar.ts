@@ -1,3 +1,5 @@
+// SHARED with supabase/functions/_shared/icalendar.ts — keep the two byte-identical
+// (app/src/lib/icalendar.test.ts checks it).
 // iCalendar (RFC 5545) for the watch rota — 30 Nov 2026, docs/print-and-export.md §3.
 //
 // One file format is read by all three: Apple Calendar, Outlook and Google

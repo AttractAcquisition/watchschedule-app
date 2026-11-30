@@ -39,6 +39,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      calendar_feeds: {
+        Row: {
+          created_at: string
+          crew_id: string | null
+          last_fetched_at: string | null
+          token: string
+          vessel_id: string
+        }
+        Insert: {
+          created_at?: string
+          crew_id?: string | null
+          last_fetched_at?: string | null
+          token: string
+          vessel_id: string
+        }
+        Update: {
+          created_at?: string
+          crew_id?: string | null
+          last_fetched_at?: string | null
+          token?: string
+          vessel_id?: string
+        }
+        Relationships: []
+      }
       charter_periods: {
         Row: {
           created_at: string
@@ -990,6 +1014,14 @@ export type Database = {
           p_end: string | null
           p_horizon_weeks: number
         }
+        Returns: undefined
+      }
+      create_calendar_feed: {
+        Args: { p_crew?: string | null }
+        Returns: string
+      }
+      revoke_calendar_feed: {
+        Args: { p_crew?: string | null }
         Returns: undefined
       }
       set_watch_mode: {

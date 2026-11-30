@@ -675,6 +675,14 @@ Changes **who stands one lane's watch on one day** (a weekend block moves whole)
 
 ---
 
+### 6.10 `calendar-feed` (30 Nov 2026 — live calendar subscription)
+
+`GET /functions/v1/calendar-feed/<token>.ics` (or `?token=`), **`verify_jwt = false`**: calendar apps send no session. The 64-hex secret token is looked up in **`calendar_feeds`** with the service role, and the vessel (and, for a personal link, the crew member) is derived **from the token only** — the same invariant every function keeps ("derive the vessel server-side, never trust the caller"), met without a JWT. Unknown or reset tokens return a bare `404`.
+
+Returns `text/calendar` (RFC 5545, `_shared/icalendar.ts`, byte-identical to `app/src/lib/icalendar.ts`) of the **canonical rota**: `visibleVersions` + `versionOwner` (calendar-clear marker and "Remove watches" honoured), charter-paused days omitted, from 90 days back onward; charter pauses as all-day events. `Cache-Control: private, max-age=900`. Updates `calendar_feeds.last_fetched_at` (best effort).
+
+**Table `calendar_feeds`** (migration `20261130010000`): `token text pk` (64 hex, check-constrained), `vessel_id`, `crew_id` (null = whole vessel), `created_at`, `last_fetched_at`; one link per scope (unique `(vessel_id, coalesce(crew_id, nil-uuid))`). RLS: the owner may **SELECT** their own vessel's rows; no client insert/update/delete. Written only by the `SECURITY DEFINER` RPCs **`create_calendar_feed(p_crew uuid default null) → text`** (creates or **resets** — the old token is deleted, so the old link stops working) and **`revoke_calendar_feed(p_crew uuid default null)`**. Both re-derive the vessel from `auth.uid()` and refuse another vessel's crew. See [print-and-export.md](print-and-export.md) §4.
+
 ## 7. Payment Flow (end-to-end)
 
 ```
