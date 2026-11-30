@@ -22,7 +22,7 @@ import { ScheduleChat } from './ScheduleChat'
 import { PrintScheduleDialog } from './PrintScheduleDialog'
 import { FairnessExportButtons } from './FairnessExportButtons'
 import { PrintLayer, usePrintWhenSet, type PrintTarget } from './PrintLayer'
-import { SchedulePrintDoc, FairnessPrintDoc } from './PrintDocuments'
+import { SchedulePrintDoc, FairnessPrintDoc, type PrintFormat } from './PrintDocuments'
 import { Toast } from '../../components/ui/Toast'
 
 export default function Dashboard() {
@@ -45,7 +45,7 @@ export default function Dashboard() {
   const [printTarget, setPrintTarget] = useState<PrintTarget>(null)
   // Which span the schedule print-out covers. Null prints the current
   // schedule, as before; the month picker sets it to that month.
-  const [printPeriod, setPrintPeriod] = useState<{ start: string; end: string } | null>(null)
+  const [printPeriod, setPrintPeriod] = useState<{ start: string; end: string; format: PrintFormat } | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
   const [fairnessOpen, setFairnessOpen] = useState(false)
   // The cell the captain is reassigning by hand (docs/manual-override.md).
@@ -121,7 +121,7 @@ export default function Dashboard() {
             <div role="menu" className="absolute right-0 top-full z-30 mt-ws-2 flex w-56 flex-col gap-ws-1 rounded-ws-md border border-ws-line bg-ws-steel-2 p-ws-2 shadow-ws-lg">
               <ScheduleHistoryButton data={data} onRestored={() => setFairnessToast(true)} />
               <CopyWhatsAppButton data={data} />
-              <PrintScheduleDialog data={data} onPrint={(period) => { setPrintPeriod(period); setPrintTarget('schedule') }} />
+              <PrintScheduleDialog data={data} onPrint={(request) => { setPrintPeriod(request); setPrintTarget('schedule') }} />
             </div>
           )}
         </div>
@@ -200,7 +200,7 @@ export default function Dashboard() {
       {printTarget && (
         <PrintLayer>
           {printTarget === 'schedule'
-            ? <SchedulePrintDoc data={data} vesselName={vesselName} tier={tier} period={printPeriod ?? undefined} />
+            ? <SchedulePrintDoc data={data} vesselName={vesselName} tier={tier} period={printPeriod ?? undefined} format={printPeriod?.format} />
             : <FairnessPrintDoc data={data} vesselName={vesselName} tier={tier} />}
         </PrintLayer>
       )}

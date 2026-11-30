@@ -33,3 +33,17 @@ Everything here is **arrangement and formatting of the canonical rota the calend
   - Switching view keeps the date on screen.
   - A week that straddles two months belongs to the month of its **Thursday**, as ISO weeks do.
 - **Shared arrangement** — `rotaViews.ts` (`listRows`, `crewRows`, `datesBetween`, `firstName`). It is pure and props-only, and is reused by the print formats so the screen and the paper cannot disagree about a day.
+
+## 2. Print formats and subtle branding (PR 2)
+
+- **The print dialog chooses a format** (`PrintScheduleDialog.tsx`):
+  - **Calendar** (default): a month grid per page, printed **A4 landscape**, with full names; Friday, weekend, charter pauses, leave starts and gaps are marked.
+  - **List:** the existing table, one row per day.
+  - **By crew:** one block per person, never split across a page, so each crew member can be handed their own watches.
+- **Period:** a month, or a **date range** of at most three months (92 days). A range prints one calendar page per month it touches, and days outside the range are left blank.
+- **Landscape is scoped to the Calendar print.** It is set by an inline `@page { size: A4 landscape }` that exists only while that document is mounted, so List, By crew and the fairness print stay portrait.
+- **Branding, kept subtle** (owner decision 2):
+  - the Watch Schedule mark (`public/watch-schedule-icon.png`, ~3.5mm, muted) with the words "Watch Schedule" in the header corner;
+  - a footer reading "Made with Watch Schedule · watchschedule.com · generated …".
+  - It appears on every print, the fairness report included. The vessel name stays the headline.
+- **Same data as the screen:** the formats read `rotaViews.ts` and the canonical assignments, the same source as the screen views. Printing re-derives nothing. "Save as PDF" is still chosen in the browser's own print dialog.
