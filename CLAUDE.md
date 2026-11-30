@@ -52,6 +52,8 @@
 
 > Approved 29 November 2026: **Friday turns are counted against the Fridays you were aboard for** ([docs/fairness.md](docs/fairness.md) §4 Step B). The raw cumulative count ignored leave: back from three months away, a crew member was "owed" every Friday the others stood and took them back-to-back. `fridayTurn = round(friday_watches − friday_opportunities × fridayRate)`, where `fridayRate` is the vessel's Fridays stood per Friday available. With everyone aboard for the same Fridays it orders exactly as the raw count did (15/15 steady configurations identical), so normal vessels are unchanged. The dashboard's fairness breakdown now shows **days available** and the **fair share for those days** in place of the raw vessel average, and names leave beside the crew member. No migration; `fairness_engine.ts`/`fairness_constants.ts` unchanged; determinism unchanged.
 
+> Approved 30 November 2026: **views, print formats and calendar export** ([docs/print-and-export.md](docs/print-and-export.md)), from captain feedback ("the crew names were just letters", "print as a calendar", "import into a Windows/Apple calendar"). Shipped one PR at a time. PR 1: **full names** in the calendar (first name on a phone's month grid) and a **View as** switch — Month, Week, List, By crew — over the canonical rota; `rotaViews.ts` is the shared, pure arrangement the print formats reuse. Display only: no rota is computed client-side, no migration.
+
 This is the persistent operating contract for building WatchSchedule. Follow it in **every** session. It is derived **from `/docs`** — the six specification documents are the source of truth. This file summarises them; it never overrides them. When this file and a doc disagree, the doc wins and this file should be corrected.
 
 ---
