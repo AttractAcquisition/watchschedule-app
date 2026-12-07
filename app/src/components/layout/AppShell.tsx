@@ -3,6 +3,7 @@
 // React Router layout route. Payment/onboarding flow states render without it.
 import { Outlet } from 'react-router-dom'
 import TopBar from './TopBar'
+import FeedbackWidget from '../feedback/FeedbackWidget'
 
 export default function AppShell() {
   return (
@@ -11,6 +12,7 @@ export default function AppShell() {
       <main className="mx-auto max-w-[1200px] px-ws-5 py-ws-6">
         <Outlet />
       </main>
+      <FeedbackWidget />
     </div>
   )
 }

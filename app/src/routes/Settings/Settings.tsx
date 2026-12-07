@@ -18,6 +18,7 @@ import { WatchModePicker } from './WatchModePicker'
 import WatchSettingsForm from './WatchSettingsForm'
 import { VesselIdentityForm } from './VesselIdentityForm'
 import { AccountProfileForm } from './AccountProfileForm'
+import { ReferralCard } from './ReferralCard'
 import { FairnessReset } from './FairnessReset'
 import { CalendarReset } from './CalendarReset'
 import { RemoveWatches } from './RemoveWatches'
@@ -202,6 +203,7 @@ export default function Settings() {
       {/* Account */}
           {activeTab === 'account' && <>
         <AccountProfileForm />
+        <ReferralCard />
         <VesselIdentityForm />
         <FairnessReset />
         <RemoveWatches />
