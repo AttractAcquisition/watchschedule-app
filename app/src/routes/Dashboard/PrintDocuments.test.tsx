@@ -19,14 +19,14 @@ const data = {
 const december = { start: '2026-12-01', end: '2026-12-31' }
 
 describe('print formats', () => {
-  it('calendar: a month grid with full names, charters, leave and gaps, printed landscape', () => {
+  it('calendar: a month grid with full names and charters, printed landscape; no leave starts or gap markers', () => {
     const { container } = render(<SchedulePrintDoc data={data} vesselName="M/Y Test" period={december} format="calendar" />)
     expect(screen.getByText('Watch schedule · December 2026')).toBeInTheDocument()
     expect(screen.getAllByText('Alexander Thomas').length).toBe(3)
     expect(screen.getAllByText('Jessica Kreiner').length).toBe(2)
-    expect(screen.getByText('⚠ gap')).toBeInTheDocument()
+    expect(screen.queryByText(/gap/)).toBeNull()
     expect(screen.getAllByText(/Paused — Owner trip/)).toHaveLength(3)
-    expect(screen.getByText('🌙 Alexander Thomas')).toBeInTheDocument()
+    expect(screen.queryByText(/🌙/)).toBeNull()
     expect(container.querySelector('style')!.textContent).toMatch(/size: A4 landscape/)
   })
 
@@ -37,11 +37,11 @@ describe('print formats', () => {
     expect(monthsBetween('2026-11-20', '2027-01-10')).toEqual(['2026-11', '2026-12', '2027-01'])
   })
 
-  it('by crew: each person with their own watches and leave', () => {
+  it('by crew: each person with their own watches, no leave lines', () => {
     render(<SchedulePrintDoc data={data} vesselName="M/Y Test" period={december} format="crew" />)
     const alex = screen.getByRole('heading', { name: 'Alexander Thomas' }).closest('section')!
     expect(within(alex).getByText('3 watches')).toBeInTheDocument()
-    expect(within(alex).getByText(/Leave 15 Dec – 15 Mar 2027/)).toBeInTheDocument()
+    expect(within(alex).queryByText(/Leave/)).toBeNull()
     expect(within(alex).getByText('Tue 1 Dec')).toBeInTheDocument()
   })
 
@@ -51,15 +51,26 @@ describe('print formats', () => {
     expect(screen.getAllByText('Alexander Thomas').length).toBe(3)
   })
 
-  it('carries subtle Watch Schedule branding on every print', () => {
+  it('footer: generated stamp plus a centred "Made with / watchschedule.com"; no header branding or watch-mode badge', () => {
     for (const el of [
-      <SchedulePrintDoc key="s" data={data} vesselName="M/Y Test" period={december} format="calendar" />,
-      <FairnessPrintDoc key="f" data={data} vesselName="M/Y Test" />,
+      <SchedulePrintDoc key="s" data={data} vesselName="M/Y Test" tier="Triple" period={december} format="calendar" />,
+      <FairnessPrintDoc key="f" data={data} vesselName="M/Y Test" tier="Triple" />,
     ]) {
-      const { unmount } = render(el)
-      expect(screen.getAllByLabelText('Watch Schedule').length).toBeGreaterThan(0)
-      expect(screen.getAllByText(/Made with Watch Schedule · watchschedule.com/).length).toBeGreaterThan(0)
+      const { container, unmount } = render(el)
+      expect(screen.queryByLabelText('Watch Schedule')).toBeNull()
+      expect(screen.queryByText(/triple watch/i)).toBeNull()
+      expect(container.querySelector('footer')!.textContent).toMatch(/generated \d+ \w+ \d{4}, \d\d:\d\d/)
+      expect(container.querySelector('footer')!.textContent).toMatch(/Made withwatchschedule\.com/)
       unmount()
     }
+  })
+
+  it('special days are shaded like weekends in every format', () => {
+    const withSpecial = { ...data, specialDays: [{ date: '2026-12-02' }] } as unknown as DashboardData
+    const { container } = render(<SchedulePrintDoc data={withSpecial} vesselName="M/Y Test" period={december} format="list" />)
+    const row = [...container.querySelectorAll('tr')].find((r) => r.textContent?.includes('Wed 2 Dec'))!
+    expect(row.className).toMatch(/bg-ws-print-weekend/)
+    const normal = [...container.querySelectorAll('tr')].find((r) => r.textContent?.includes('Thu 3 Dec'))!
+    expect(normal.className).not.toMatch(/bg-ws-print-weekend/)
   })
 })
