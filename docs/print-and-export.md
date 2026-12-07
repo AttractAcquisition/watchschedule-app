@@ -103,7 +103,7 @@ Owner decision B. A downloaded `.ics` is a snapshot. A **subscription** is a lin
 
 Captain feedback on the printed sheet. Applies to every print format (Calendar, List, By crew) and the fairness print.
 
-- **Highlight:** special days and holidays are shaded exactly like weekends (`bg-ws-print-weekend`). The set comes from the vessel's special days (`DashboardData.specialDays`, added with the special-days feature); until that exists the set is empty.
+- **Highlight:** special days and holidays are shaded exactly like weekends (`bg-ws-print-weekend`). The set comes from the vessel's special days (`DashboardData.specialDays`, [special-days.md](special-days.md)), matched by month/day (every year, or one year).
 - **Removed from print:** leave starts (🌙 in the calendar, the leave lines in By crew), the "⚠ gap — no eligible crew" marker and its legend entry, the header mark "Watch Schedule", and the Solo/Dual/Triple watch badge. A day with no watch prints blank (`—` in List).
 - **Footer:** the generated date and time stay, left. Centred at the bottom: "Made with" on one line, "watchschedule.com" on the next.
 - The screen calendar is unchanged; this is print only.

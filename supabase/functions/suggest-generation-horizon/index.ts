@@ -30,7 +30,7 @@ Deno.serve(async req => {
     const { data: existing } = await admin.from('schedules').select('id').eq('vessel_id', vesselId).limit(1)
     const startDate = existing?.length ? today : settings.schedule_start_date
     const base = await loadGlobalBase(admin, vesselId, startDate, inputs)
-    return json(req, recommendHorizon({ startDate, settings, lanes, crew: inputs.crew, base: base.ledger, leave: inputs.leave, charters: inputs.charters }))
+    return json(req, recommendHorizon({ startDate, settings, lanes, crew: inputs.crew, base: base.ledger, leave: inputs.leave, charters: inputs.charters, specialExtra: inputs.specialExtra }))
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Could not calculate a horizon recommendation.'
     return json(req, { error: message }, message === 'Unauthorized' ? 401 : 400)

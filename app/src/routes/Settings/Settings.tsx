@@ -13,6 +13,7 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { CrewManager } from './CrewManager'
 import { CharterManager } from './CharterManager'
 import { LeaveManager } from './LeaveManager'
+import { SpecialDaysManager } from './SpecialDaysManager'
 import { WatchModePicker } from './WatchModePicker'
 import WatchSettingsForm from './WatchSettingsForm'
 import { VesselIdentityForm } from './VesselIdentityForm'
@@ -190,11 +191,12 @@ export default function Settings() {
             <>
               <div>
                 <p className="ws-eyebrow">— Schedule exceptions</p>
-                <h2 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Planned pauses and crew leave</h2>
+                <h2 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Planned pauses, crew leave and special days</h2>
                 <p className="mt-ws-2 text-ws-sm text-ws-text-muted">Temporarily pause the vessel rota or book leave without changing the underlying rotation.</p>
               </div>
               <CharterManager />
               <LeaveManager />
+              <SpecialDaysManager />
             </>
           )}
 

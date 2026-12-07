@@ -31,6 +31,11 @@ export interface LedgerEntry {
   weekday_opportunities: number
   weekend_opportunities: number
   friday_opportunities: number
+  // Special days (fairness.md §3.1). Extra weight from watches stood on a captain's special
+  // days, per rotation. DERIVED by replay, optional, and ABSENT unless a special-day watch
+  // exists — so a vessel without special days has byte-identical ledgers.
+  special_weekday?: number
+  special_weekend?: number
 }
 
 // A lane carries its candidate pool (the eligible, department-filtered, ACTIVE-lane
@@ -93,6 +98,7 @@ export function burden(e: LedgerEntry): number {
   return (e.weekday_watches - e.friday_watches) * W_WEEKDAY
     + e.friday_watches * W_FRIDAY
     + e.weekend_watches * W_WEEKEND
+    + (e.special_weekday ?? 0) + (e.special_weekend ?? 0)
 }
 
 // Selection cost for THIS decision (fairness.md §4 Step B). Day-type dependent so
@@ -111,7 +117,7 @@ export function selectionCost(e: LedgerEntry, date: string, dayType: DayType, is
   const consec = e.consecutive_run * W_CONSEC
   const recency = e.last_watch_date !== null && e.last_watch_date === addDays(date, -1) ? RECENCY_NUDGE : 0
   if (dayType === 'weekend') {
-    const costOld = e.weekend_watches * W_WEEKEND + consec + recency
+    const costOld = e.weekend_watches * W_WEEKEND + consec + recency + (e.special_weekend ?? 0)
     return e.weekend_opportunities > 0 ? costOld / e.weekend_opportunities : Infinity
   }
   // fairness.md Step B, 24 November 2026 — Friday is its OWN rotation.
@@ -136,7 +142,7 @@ export function selectionCost(e: LedgerEntry, date: string, dayType: DayType, is
   // scores a Friday exactly as it scores any weekday: whoever is carrying least
   // overall, which is what decides once the counts are level.
   const baseWeekday = (e.weekday_watches - e.friday_watches) * W_WEEKDAY + e.friday_watches * W_FRIDAY
-  const costOld = baseWeekday + consec + recency
+  const costOld = baseWeekday + consec + recency + (e.special_weekday ?? 0)
   return e.weekday_opportunities > 0 ? costOld / e.weekday_opportunities : Infinity
 }
 
@@ -259,6 +265,8 @@ export function updateLedger(
   dayType: DayType,
   isFriday: boolean,
   ledger: Ledger,
+  // fairness.md §3.1 — (weight - 1) of a special day this watch falls on; 0 for an ordinary day.
+  specialExtra = 0,
 ): LedgerEntry {
   const e = entryOf(ledger, crew_id)
   const contiguous = e.last_watch_date !== null && e.last_watch_date === addDays(date, -1)
@@ -271,6 +279,10 @@ export function updateLedger(
     last_watch_date: date,
     last_weekend_date: dayType === 'weekend' ? date : e.last_weekend_date,
     consecutive_run: contiguous ? e.consecutive_run + 1 : 1,
+  }
+  if (specialExtra > 0) {
+    const key = dayType === 'weekend' ? 'special_weekend' : 'special_weekday'
+    updated[key] = (e[key] ?? 0) + specialExtra
   }
   ledger[crew_id] = updated
   return updated

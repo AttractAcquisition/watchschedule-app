@@ -78,6 +78,21 @@ Note Friday is counted once, at the Friday weight (not double-counted as weekday
 
 > **C2:** this count-based `burden` is retained as the numerator; the fairness measure is now `burden ÷ opportunities` (see §5). The weights above are unchanged — they multiply inside `burden`, and the rate divides the result.
 
+### 3.1 Special days (7 December 2026)
+
+A captain can mark days that cost a crew member more than the day type says — Christmas Day, New Year's Eve, an owner's birthday ([docs/special-days.md](special-days.md)). Each special day carries a **weight** `w` (default `W_SPECIAL_DEFAULT = 1.5`, where 1.0 is a normal weekday watch). A watch stood on a special day adds `w − 1` **on top of** its day-type weight, so a special Friday is `1.5 + 0.5`, a special Saturday `1.3 + 0.5`. The extra is held in two optional ledger fields so the rotations stay independent:
+
+```
+special_weekday   # sum of (w - 1) over special-day watches stood Mon-Fri
+special_weekend   # sum of (w - 1) over special-day watches stood Sat/Sun
+
+burden            = ... (above) + special_weekday + special_weekend
+weekday cost      = baseWeekday + consec + recency + special_weekday   (then / weekday_opportunities)
+weekend cost      = weekend_watches*W_WEEKEND + consec + recency + special_weekend   (then / weekend_opportunities)
+```
+
+Two special days on one date count once, at the heavier weight. The fields are **derived**, never stored: every replay (generation, manual override, history import, restore) rebuilds them from the assignments and the vessel's special days, so editing the list re-prices history the next time scores are computed. **With no special days the fields are absent and every ledger, cost and rota is byte-identical to before.** No tie-break, constraint or comparator key changes; `fairness_constants.ts` gains only `W_SPECIAL_DEFAULT` and `W_SPECIAL_MAX`.
+
 The consecutive penalty is applied at **selection time** (section 4), not stored in `burden`, because it reflects the *candidate's current run* at the moment of a decision rather than lifetime history.
 
 ---
@@ -340,6 +355,8 @@ W_WEEKDAY        = 1.0
 W_FRIDAY         = 1.5
 W_WEEKEND        = 1.3
 W_CONSEC         = 0.25
+W_SPECIAL_DEFAULT = 1.5    # default weight of a captain's special day (1.0 = a normal weekday)
+W_SPECIAL_MAX    = 3.0     # upper bound the captain may set
 
 # Selection-time extra penalties
 W_FRIDAY_SELECT  = 2.0     # extra penalty per existing Friday when assigning a Friday

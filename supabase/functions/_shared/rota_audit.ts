@@ -68,6 +68,8 @@ export function auditRota(input: {
   baseWeekend?: Record<string, string | null>
   /** Cap on pairs examined, so a 3-lane quarter cannot stall a generation. */
   maxPairs?: number
+  /** Special days (fairness.md §3.1): extra weight a watch on `date` carries. */
+  specialExtra?: (date: string) => number
 }): AuditResult {
   const structure = input.settings.weekend_structure ?? 'per_day'
   const available = makeAvailability(input.crew, input.leave ?? [])
@@ -175,7 +177,7 @@ export function auditRota(input: {
       const A = weekdays[i], B = weekdays[j]
       if (A.crew_id === B.crew_id) continue
       considered++
-      const wA = dayWeight(A.watch_date), wB = dayWeight(B.watch_date)
+      const wA = dayWeight(A.watch_date) + (input.specialExtra?.(A.watch_date) ?? 0), wB = dayWeight(B.watch_date) + (input.specialExtra?.(B.watch_date) ?? 0)
       // Same weight on both days means the burdens are unchanged and the swap
       // is fairness-neutral by construction; nothing to find.
       if (wA === wB) continue

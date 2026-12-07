@@ -11,6 +11,7 @@ import { fairnessGroups } from './fairnessGroups'
 import { scheduledDates } from './scheduledDates'
 import { periodDates } from './printPeriod'
 import { crewRows } from './rotaViews'
+import { specialDayOn } from '../../lib/specialDays'
 const laneTitle = (l: Lane) => l.label
 
 function PrintHeader({ vesselName, eyebrow, range }: { vesselName: string; eyebrow: string; range?: string; tier?: string }) {
@@ -38,8 +39,7 @@ function PrintFooter() {
 }
 
 /** Dates shaded like a weekend: weekends plus the captain's special days (holidays). */
-const specialSet = (data: DashboardData) =>
-  new Set(((data as unknown as { specialDays?: { date: string }[] }).specialDays ?? []).map((s) => s.date))
+const specialSet = (data: DashboardData) => ({ has: (date: string) => !!specialDayOn(data.specialDays, date) })
 
 export type PrintFormat = 'calendar' | 'list' | 'crew'
 
