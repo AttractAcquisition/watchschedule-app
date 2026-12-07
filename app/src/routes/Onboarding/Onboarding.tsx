@@ -2,16 +2,22 @@
 // One route, internal step driven by profiles.onboarding_step (persisted
 // server-side), so a refresh resumes at the furthest completed step. The gate
 // only lands paid, not-yet-onboarded users here. Step 1 (Crew) is built; Steps
-// 2 (Settings) and 3 (Generate) arrive in Phases 5 and 7.
+// 2 (Settings) and 3 (Generate) arrive in Phases 5 and 7. 7 Dec 2026: a Details
+// step now comes first (docs/onboarding-referral.md).
 import { useAuth } from '../../auth/AuthGate'
 import type { Database } from '../../types/db'
+import StepDetails from './StepDetails'
 import StepCrew from './StepCrew'
 import StepSettings from './StepSettings'
 import StepGenerate from './StepGenerate'
 
 type Step = Database['public']['Enums']['onboarding_step']
 
-const STEPS: { key: Exclude<Step, 'complete'>; label: string }[] = [
+// 'details' is not a stored onboarding_step: it is shown first while
+// profiles.details_completed_at is empty (docs/onboarding-referral.md).
+type ShownStep = Step | 'details'
+const STEPS: { key: Exclude<ShownStep, 'complete'>; label: string }[] = [
+  { key: 'details', label: 'Details' },
   { key: 'crew', label: 'Crew' },
   { key: 'settings', label: 'Settings' },
   { key: 'generate', label: 'Generate' },
@@ -19,7 +25,7 @@ const STEPS: { key: Exclude<Step, 'complete'>; label: string }[] = [
 
 export default function Onboarding() {
   const { profile, signOut } = useAuth()
-  const current: Step = profile?.onboarding_step ?? 'crew'
+  const current: ShownStep = profile && !profile.details_completed_at ? 'details' : profile?.onboarding_step ?? 'crew'
 
   return (
     <main className="min-h-full bg-ws-navy-deep px-ws-5 py-ws-7">
@@ -52,6 +58,7 @@ export default function Onboarding() {
         </ol>
 
         <section className="mt-ws-6 rounded-ws-lg border border-ws-line bg-ws-steel p-ws-6 shadow-ws-lg">
+          {current === 'details' && <StepDetails />}
           {current === 'crew' && <StepCrew />}
           {current === 'settings' && <StepSettings />}
           {(current === 'generate' || current === 'complete') && <StepGenerate />}

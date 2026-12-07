@@ -462,6 +462,10 @@ export type Database = {
       }
       profiles: {
         Row: {
+          details_completed_at: string | null
+          phone: string | null
+          referral_code: string | null
+          referred_by: string | null
           created_at: string
           email: string | null
           full_name: string | null
@@ -477,6 +481,10 @@ export type Database = {
           vessel_id: string | null
         }
         Insert: {
+          details_completed_at?: string | null
+          phone?: string | null
+          referral_code?: string | null
+          referred_by?: string | null
           created_at?: string
           email?: string | null
           full_name?: string | null
@@ -492,6 +500,10 @@ export type Database = {
           vessel_id?: string | null
         }
         Update: {
+          details_completed_at?: string | null
+          phone?: string | null
+          referral_code?: string | null
+          referred_by?: string | null
           created_at?: string
           email?: string | null
           full_name?: string | null
@@ -1022,6 +1034,10 @@ export type Database = {
       }
       revoke_calendar_feed: {
         Args: { p_crew?: string | null }
+        Returns: undefined
+      }
+      save_onboarding_details: {
+        Args: { p_full_name: string; p_vessel_name: string; p_phone: string; p_referral_code?: string }
         Returns: undefined
       }
       set_watch_mode: {
