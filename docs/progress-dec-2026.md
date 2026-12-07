@@ -34,6 +34,11 @@ Blocked on: **Alex creating the accounts** (needs the email set up first).
 2. Claude adds both to `AttractAcquisition/watch-schedule-website`, behind a cookie-consent banner (users are in the EU and South Africa), so neither fires until consent is given.
 3. Check with Meta Pixel Helper and GA4 DebugView on the live site.
 
+## Merge / deploy status (7 Dec)
+- Merged: #32 print clean-up, #34 onboarding + referral (migration `20261207010000` applied), #35 feedback widget (migration `20261207030000` applied).
+- Migration `20261207020000` (special days) applied live: 96 preset rows across 48 vessels.
+- **Waiting:** the 8 Edge Functions that depend on the special-days engine change must be deployed from `feat/special-days` with the Supabase CLI before PR #33 is merged (then #36 what's-new): `generate-schedule suggest-generation-horizon override-assignment import-watch-history restore-rota schedule-chat seed-fairness` (JWT on) and `calendar-feed --no-verify-jwt`. Project ref `gvpyknochnntoqsetomk`.
+
 ## Decisions
 - 7 Dec: existing users with fake emails — leave for now.
 - 7 Dec: special days default weight 1.5; captain can change it per day.
