@@ -98,3 +98,12 @@ Owner decision B. A downloaded `.ics` is a snapshot. A **subscription** is a lin
 **Same rota and the same builder as the download:**
 - `_shared/icalendar.ts` is byte-identical to `app/src/lib/icalendar.ts`, and a test fails if they drift.
 - The feed serves the canonical rota from 90 days back onwards.
+
+## Amendment — 7 Dec 2026: print clean-up
+
+Captain feedback on the printed sheet. Applies to every print format (Calendar, List, By crew) and the fairness print.
+
+- **Highlight:** special days and holidays are shaded exactly like weekends (`bg-ws-print-weekend`). The set comes from the vessel's special days (`DashboardData.specialDays`, added with the special-days feature); until that exists the set is empty.
+- **Removed from print:** leave starts (🌙 in the calendar, the leave lines in By crew), the "⚠ gap — no eligible crew" marker and its legend entry, the header mark "Watch Schedule", and the Solo/Dual/Triple watch badge. A day with no watch prints blank (`—` in List).
+- **Footer:** the generated date and time stay, left. Centred at the bottom: "Made with" on one line, "watchschedule.com" on the next.
+- The screen calendar is unchanged; this is print only.
