@@ -601,6 +601,47 @@ export type Database = {
           },
         ]
       }
+      special_days: {
+        Row: {
+          created_at: string
+          day: number
+          id: string
+          month: number
+          name: string
+          vessel_id: string
+          weight: number
+          year: number | null
+        }
+        Insert: {
+          created_at?: string
+          day: number
+          id?: string
+          month: number
+          name: string
+          vessel_id: string
+          weight?: number
+          year?: number | null
+        }
+        Update: {
+          created_at?: string
+          day?: number
+          id?: string
+          month?: number
+          name?: string
+          vessel_id?: string
+          weight?: number
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "special_days_vessel_id_fkey"
+            columns: ["vessel_id"]
+            isOneToOne: false
+            referencedRelation: "vessels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       storage_uploads: {
         Row: {
           bucket: string

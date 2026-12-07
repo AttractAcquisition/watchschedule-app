@@ -5,6 +5,7 @@
 // the separate-rotation cue. Today / active-week emphasised. Gaps (a scheduled
 // date with no assignment) render as an explained empty cell. Reads stored
 // assignments only — computes no schedule.
+import { specialDayOn } from '../../lib/specialDays'
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import {
@@ -32,7 +33,9 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
   const crew = a ? data.crewById.get(a.crew_id) : undefined
   const isGap = !charter && !a && scheduled.has(ds) // scheduled date, no assignment -> no_eligible_crew gap
   const friday = isFriday(date)
-  const weekend = isWeekend(date)
+  // Special days (docs/special-days.md) are shaded like weekends and named on hover.
+  const special = specialDayOn(data.specialDays, ds)
+  const weekend = isWeekend(date) || !!special
   // Any day a generation covers can be changed by hand (24 Nov 2026) — the
   // server edits whichever version owns it, so correcting who actually stood
   // last week's watch is possible, not just this week's.
@@ -57,10 +60,11 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
   const resumes = charter ? format(addDays(parseISO(charter.end_date), 1), 'd MMM') : ''
   const manual = a?.is_manual ? ' · changed by hand' : ''
   const historical = !!data.schedule && ds < data.schedule.start_date
-  const title = charter ? `${charter.label ? charter.label + ' — ' : ''}Charter · resumes ${resumes}`
+  const specialNote = special ? ` · ${special.name} (special day)` : ''
+  const title = (charter ? `${charter.label ? charter.label + ' — ' : ''}Charter · resumes ${resumes}`
     : crew ? `${crew.full_name} · ${crew.position}${manual}${editable ? (historical ? ' — click to correct this past watch' : ' — click to change') : ''}`
     : isGap ? `No eligible crew — gap${editable ? ' — click to fill' : ''}`
-    : recordable && !!onEdit ? 'No schedule covers this day — click to record who stood it' : ''
+    : recordable && !!onEdit ? 'No schedule covers this day — click to record who stood it' : '') + (charter ? '' : specialNote)
   const content = (
     <>
       {charter ? (

@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { resolveRota, type RotaRow, type RotaVersion } from '../../lib/canonicalRota'
 import type { Database } from '../../types/db'
+import type { SpecialDay } from '../../lib/specialDays'
 
 export type Crew = Pick<Database['public']['Tables']['crew_members']['Row'], 'id' | 'full_name' | 'position' | 'department' | 'eligible' | 'updated_at'>
 export type Lane = Pick<Database['public']['Tables']['watch_lanes']['Row'], 'id' | 'kind' | 'department' | 'label' | 'active'> & { departments?: string[]; position?: number }
@@ -22,6 +23,7 @@ export type LedgerRow = Pick<
 >
 export type Schedule = Pick<Database['public']['Tables']['schedules']['Row'], 'id' | 'start_date' | 'end_date' | 'horizon_weeks' | 'generated_at'> & { engine_version?: number; rota_snapshot?: Database['public']['Tables']['schedules']['Row']['rota_snapshot'] }
 export type Charter = Pick<Database['public']['Tables']['charter_periods']['Row'], 'id' | 'start_date' | 'end_date' | 'label'>
+export type { SpecialDay } from '../../lib/specialDays'
 export type Leave = Pick<Database['public']['Tables']['crew_leave']['Row'], 'id' | 'crew_member_id' | 'start_date' | 'end_date'>
 
 export interface DashboardData {
@@ -39,6 +41,7 @@ export interface DashboardData {
   lanes: Lane[] // active only, ordered
   crewById: Map<string, Crew>
   charters: Charter[] // B7 — booked charter windows (Paused state on the calendar)
+  specialDays: SpecialDay[] // special days and holidays (docs/special-days.md): calendar + print shading
   leave: Leave[] // C3 — booked per-crew leave (calendar "away" indicator)
   // Any configuration save (lanes, horizon, weekend structure) touches this row,
   // so it dates the configuration behind the current schedule.
@@ -95,10 +98,11 @@ export function useDashboardData(vesselId: string | undefined) {
         // calendar has to honour it too, or a clear would empty the fairness
         // panel while every watch stayed on screen.
         supabase.from('vessels').select('calendar_cleared_at').eq('id', vesselId!).maybeSingle(),
+        supabase.from('special_days').select('id,name,month,day,year,weight').eq('vessel_id', vesselId!),
       ])
 
       for (const result of inputs) if (result.error) throw result.error
-      const [{ data: schedules }, { data: crew }, { data: lanes }, { data: charters }, { data: leave }, { data: settings }, { data: ledger }, { data: vessel }] = inputs
+      const [{ data: schedules }, { data: crew }, { data: lanes }, { data: charters }, { data: leave }, { data: settings }, { data: ledger }, { data: vessel }, { data: specials }] = inputs
 
       // A fairness reset deliberately keeps the rota on screen, so only the
       // calendar marker hides versions here.
@@ -128,6 +132,7 @@ export function useDashboardData(vesselId: string | undefined) {
         crewById: new Map(crewList.map((c) => [c.id, c])),
         charters: (charters ?? []) as Charter[],
         leave: (leave ?? []) as Leave[],
+        specialDays: (specials ?? []).map((s) => ({ ...s, weight: Number(s.weight) })) as SpecialDay[],
         settingsUpdatedAt: settings?.updated_at ?? null,
         plannedStart: sched && sched.start_date > today ? sched.start_date : null,
         calendarCleared: !!clearedAt,

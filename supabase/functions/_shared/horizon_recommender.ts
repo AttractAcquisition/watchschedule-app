@@ -30,6 +30,7 @@ export function recommendHorizon(input: {
   base: Ledger
   leave?: LeaveRange[]
   charters?: CharterRange[]
+  specialExtra?: (date: string) => number
 }): HorizonRecommendation {
   const eligible = input.crew.filter(c => c.eligible)
   const poolSizes = input.lanes.map(l => eligible.filter(c => !!c.department && l.departments.includes(c.department)).length)

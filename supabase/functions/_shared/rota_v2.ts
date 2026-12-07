@@ -82,7 +82,7 @@ export function addOpportunity(ledger: Ledger, o: Opportunity) {
   else { e.weekday_opportunities++; if (wd === 5) e.friday_opportunities++ }
 }
 
-export function replayGlobal(seed: Ledger, assignments: PlannedAssignment[], opportunities: Opportunity[]): Ledger {
+export function replayGlobal(seed: Ledger, assignments: PlannedAssignment[], opportunities: Opportunity[], specialExtra?: (date: string) => number): Ledger {
   const ledger: Ledger = Object.fromEntries(Object.entries(seed).map(([id, e]) => [id, { ...e }]))
   const seen = new Set<string>()
   for (const o of opportunities) {
@@ -94,7 +94,7 @@ export function replayGlobal(seed: Ledger, assignments: PlannedAssignment[], opp
     const key = `${a.crew_id}:${a.watch_date}`
     if (seen.has(key)) continue
     seen.add(key)
-    updateLedger({ id: a.lane_id, kind: 'dept', department: null, pool: [] }, a.crew_id, a.watch_date, a.day_type, a.is_friday, ledger)
+    updateLedger({ id: a.lane_id, kind: 'dept', department: null, pool: [] }, a.crew_id, a.watch_date, a.day_type, a.is_friday, ledger, specialExtra?.(a.watch_date) ?? 0)
   }
   return ledger
 }
@@ -152,7 +152,7 @@ export function globalScores(ledger: Ledger, ids: string[]) {
   }))
 }
 
-export function planGlobal(input: { startDate: string; settings: ScheduleSettings; lanes: RotaLane[]; crew: Crew[]; base: Ledger; leave?: LeaveRange[]; charters?: CharterRange[]; endDate?: string | null; pins?: EnginePin[]; retained?: { assignments: PlannedAssignment[]; opportunities: Opportunity[] }; weekdayWeeks?: string[]; lastFriday?: Record<string, string>; weekdayHistory?: string[] }) {
+export function planGlobal(input: { startDate: string; settings: ScheduleSettings; lanes: RotaLane[]; crew: Crew[]; base: Ledger; leave?: LeaveRange[]; charters?: CharterRange[]; endDate?: string | null; pins?: EnginePin[]; retained?: { assignments: PlannedAssignment[]; opportunities: Opportunity[] }; weekdayWeeks?: string[]; lastFriday?: Record<string, string>; weekdayHistory?: string[]; specialExtra?: (date: string) => number }) {
   const lanes = [...input.lanes].sort((a, b) => a.position - b.position || cmp(a.id, b.id))
   const ledger: Ledger = Object.fromEntries(Object.entries(input.base).map(([id, e]) => [id, { ...e }]))
   const end = generationEnd(input.startDate, input.settings.horizon_weeks, input.endDate)
@@ -468,7 +468,7 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
           stood.add(c.id + ':' + d)
           if (a.is_friday && (!lastFriday[c.id] || d > lastFriday[c.id])) lastFriday[c.id] = d
           for (const w of blockWeeks) weekdayWeeks.add(c.id + ':' + w)
-          updateLedger({ id: lane.id, kind: 'dept', department: null, pool: blockPools[i] }, c.id, d, a.day_type, a.is_friday, ledger)
+          updateLedger({ id: lane.id, kind: 'dept', department: null, pool: blockPools[i] }, c.id, d, a.day_type, a.is_friday, ledger, input.specialExtra?.(d) ?? 0)
         }
         events.push({ lane_id: lane.id, crew_id: c?.id ?? null, watch_date: d, reason_code: !c ? 'no_eligible_crew' : blockPins[i] ? 'fixed_watch' : c.relaxedKind ? `constraint_relaxed_${c.relaxedKind}_exclusion` : 'global_fairness_match', detail: { scope: 'vessel', block_days: days, pool: blockPools[i], pinned: !!blockPins[i], candidates: candidates[i].map(c => ({ crew_id: c.id, cost: c.cost, monday_relaxed: c.relaxedKind === 'monday', friday_relaxed: c.relaxedKind === 'friday', week_relaxed: c.relaxedKind === 'week', back_to_back: !!c.adjacent })), selected_cost: c?.cost ?? null, matched_lanes: result?.filled, relaxed: !!c?.relaxed, back_to_back: !!c?.adjacent } })
       })
@@ -496,13 +496,13 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
   events.sort((x, y) => cmp(x.watch_date, y.watch_date) || cmp(x.lane_id, y.lane_id))
   const planned = replayGlobal(
     Object.fromEntries(Object.entries(input.base).map(([id, e]) => [id, { ...e }])),
-    assignments, opportunities,
+    assignments, opportunities, input.specialExtra,
   )
   for (const id of Object.keys(ledger)) if (planned[id]) ledger[id] = planned[id]
   const retainedAssignments = input.retained?.assignments ?? []
   const retainedOpportunities = input.retained?.opportunities ?? []
   const scored = retainedAssignments.length || retainedOpportunities.length
-    ? replayGlobal(ledger, retainedAssignments, retainedOpportunities)
+    ? replayGlobal(ledger, retainedAssignments, retainedOpportunities, input.specialExtra)
     : ledger
   // Someone may appear only in the retained tail — a lane they no longer belong
   // to, or a watch stood under a since-retired configuration. They are still

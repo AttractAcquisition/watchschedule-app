@@ -66,7 +66,7 @@ describe('print formats', () => {
   })
 
   it('special days are shaded like weekends in every format', () => {
-    const withSpecial = { ...data, specialDays: [{ date: '2026-12-02' }] } as unknown as DashboardData
+    const withSpecial = { ...data, specialDays: [{ id: 'x', name: 'Test day', month: 12, day: 2, year: null, weight: 1.5 }] } as unknown as DashboardData
     const { container } = render(<SchedulePrintDoc data={withSpecial} vesselName="M/Y Test" period={december} format="list" />)
     const row = [...container.querySelectorAll('tr')].find((r) => r.textContent?.includes('Wed 2 Dec'))!
     expect(row.className).toMatch(/bg-ws-print-weekend/)

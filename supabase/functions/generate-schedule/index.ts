@@ -45,7 +45,7 @@ Deno.serve(async req => {
     // Consent and refusal are answers, not transport failures.
     if (pinsNeedingConsent(pins).length) return json(req, { requires_pin_consent: true, pins })
 
-    const plan = planGlobal({ startDate: start, endDate, settings, crew: inputs.crew, lanes: inputs.lanes, base: base.ledger, leave: inputs.leave, charters: inputs.charters, pins: enginePins(pins), retained: base.retained, weekdayWeeks: base.weekdayWeeks, lastFriday: base.lastFriday, weekdayHistory: base.weekdayHistory })
+    const plan = planGlobal({ startDate: start, endDate, settings, crew: inputs.crew, lanes: inputs.lanes, base: base.ledger, leave: inputs.leave, charters: inputs.charters, pins: enginePins(pins), retained: base.retained, weekdayWeeks: base.weekdayWeeks, lastFriday: base.lastFriday, weekdayHistory: base.weekdayHistory, specialExtra: inputs.specialExtra })
     // docs/rota-audit.md — every engine rule is local, so nothing until now
     // asked whether the FINISHED month is defensible. Reports only; it never
     // alters the plan it inspects.
@@ -53,6 +53,7 @@ Deno.serve(async req => {
       assignments: plan.assignments, ledger: plan.ledger, crew: inputs.crew, lanes: inputs.lanes,
       settings, leave: inputs.leave, weekdayWeeks: base.weekdayWeeks,
       baseWeekend: Object.fromEntries(Object.entries(base.ledger).map(([id, e]) => [id, e.last_weekend_date])),
+      specialExtra: inputs.specialExtra,
     })
     const { data: scheduleId, error: publishError } = await admin.rpc('publish_rota', {
       p_vessel: vesselId, p_revision: revision,

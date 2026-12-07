@@ -3,6 +3,7 @@ import { isoWeekday, type Ledger } from './fairness_engine.ts'
 import { makeAvailability, type Crew, type LeaveRange } from './schedule_engine.ts'
 import { seedHistory, isoWeekKey, type SeedRecord, canonicalHistory, replayGlobal, type HistoricalAssignment, type HistoricalOpportunity, type Opportunity, type RotaLane, type ScheduleVersion } from './rota_v2.ts'
 import type { WatchPin } from './watch_pins.ts'
+import { specialExtraFn } from './special_days.ts'
 
 export async function rotaContext(req: Request) {
   const userClient = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -29,9 +30,10 @@ export async function readAll(admin: Admin, table: string, vesselId: string) {
   }
 }
 export async function loadRotaInputs(admin: Admin, vesselId: string) {
-  const [crewRows, laneRows, deptRows, leaveRows, charterRows, pinRows] = await Promise.all([
+  const [crewRows, laneRows, deptRows, leaveRows, charterRows, pinRows, specialRows] = await Promise.all([
     readAll(admin, 'crew_members', vesselId), readAll(admin, 'watch_lanes', vesselId), readAll(admin, 'lane_departments', vesselId),
     readAll(admin, 'crew_leave', vesselId), readAll(admin, 'charter_periods', vesselId), readAll(admin, 'watch_pins', vesselId),
+    readAll(admin, 'special_days', vesselId),
   ])
   const crew = crewRows as (Crew & { full_name: string })[]
   const lanes: RotaLane[] = laneRows.filter(l => l.active).map(l => ({
@@ -45,7 +47,9 @@ export async function loadRotaInputs(admin: Admin, vesselId: string) {
     id: p.id, crew_member_id: p.crew_member_id, lane_id: p.lane_id,
     watch_date: p.watch_date, acknowledged: p.acknowledged ?? [],
   }))
-  return { crew, lanes, laneRows, leave, charters, pins }
+  // Special days (docs/special-days.md): a captain-set weighting, replayed with the rota.
+  const specialExtra = specialExtraFn(specialRows as { month: number; day: number; year: number | null; weight: number }[])
+  return { crew, lanes, laneRows, leave, charters, pins, specialExtra }
 }
 
 // A pending amendment to the stored rota, replayed as if it were already saved.
@@ -152,6 +156,7 @@ export async function loadGlobalBase(admin: Admin, vesselId: string, before: str
     Object.fromEntries(Object.entries(baseline).filter(([id]) => currentCrew.has(id))),
     [...imported.assignments, ...past.assignments.filter(beyondSeed)].filter(a => currentCrew.has(a.crew_id)),
     [...imported.opportunities, ...past.opportunities.filter(beyondSeed)].filter(o => currentCrew.has(o.crew_id)),
+    inputs.specialExtra,
   )
   // Watches standing BEFORE the window — the only history the fixed-watch
   // neighbour rules may treat as fact (docs/fixed-watches.md). Everything from
