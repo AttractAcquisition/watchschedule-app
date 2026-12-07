@@ -4,12 +4,12 @@ Owner: Alex. Updated as work lands. Status: ✅ done · 🟡 built, waiting on s
 
 | # | Item | Status | Branch / notes |
 |---|------|--------|----------------|
-| 1 | Print view clean-up | ✅ built, pushed (not merged) | `feat/print-cleanup`. Special-day shading is wired in by `feat/special-days`. |
+| 1 | Print view clean-up | ✅ live | `feat/print-cleanup`. Special-day shading is wired in by `feat/special-days`. |
 | 5 | Email verification at sign-up | 🟡 code built, **go-live is a to-do** | `feat/email-verification`. See "To do" below. |
-| 4 | Referral link + onboarding fields | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/onboarding-referral`. Migration `20261207010000` was run against the live database inside a rolled-back transaction: all checks passed, nothing kept. Apply with the merge/deploy. |
-| 2 | Special days / holidays + weighting | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/special-days` (stacked on `feat/print-cleanup`, so merge the print branch first). Audit gate passed: engine byte-identical with no special days, 138/138 engine tests, 151/151 app tests. Migration `20261207020000` run against the live database in a rolled-back transaction. Default weight 1.5, added on top of weekend/Friday weights. |
-| 3 | Feedback widget (bottom right) | 🟡 | Built on `feat/feedback-widget` (stacked on `feat/onboarding-referral`). Migration `20261207030000` validated in a rolled-back run, **not applied**. Reward only recorded via `referred_by`; applied with Stripe later. |
-| 8 | "What's new" popup flow | 🟡 | Built on `feat/whats-new` (stacked on `feat/feedback-widget`). Approved list: calendar views, special days, cleaner printouts, refer a colleague, live calendar link, add to calendar. Tutorial video: full 1080p streamed from public Supabase bucket `app-media` (bucket created live; **file upload to `tutorial/watchschedule-onboarding-1080p.mp4` is Alex's to do**). Ship after items 1, 2, 4 are merged so the list is true. |
+| 4 | Referral link + onboarding fields | ✅ live | `feat/onboarding-referral`. Migration `20261207010000` was run against the live database inside a rolled-back transaction: all checks passed, nothing kept. Apply with the merge/deploy. |
+| 2 | Special days / holidays + weighting | ✅ live | `feat/special-days` (stacked on `feat/print-cleanup`, so merge the print branch first). Audit gate passed: engine byte-identical with no special days, 138/138 engine tests, 151/151 app tests. Migration `20261207020000` run against the live database in a rolled-back transaction. Default weight 1.5, added on top of weekend/Friday weights. |
+| 3 | Feedback widget (bottom right) | ✅ live | Built on `feat/feedback-widget` (stacked on `feat/onboarding-referral`). Migration `20261207030000` validated in a rolled-back run, **not applied**. Reward only recorded via `referred_by`; applied with Stripe later. |
+| 8 | "What's new" popup flow | ✅ live | Built on `feat/whats-new` (stacked on `feat/feedback-widget`). Approved list: calendar views, special days, cleaner printouts, refer a colleague, live calendar link, add to calendar. Tutorial video: full 1080p streamed from public Supabase bucket `app-media` (bucket created live; **file upload to `tutorial/watchschedule-onboarding-1080p.mp4` is Alex's to do**). Ship after items 1, 2, 4 are merged so the list is true. |
 | 6 | Website social proof | 🟡 | Built on website repo branch `feat/social-proof`: band under the hero, "35+ vessels … within 7 days of launch" and the three quotes (attributed "Early user feedback"). Not merged; merging deploys the site. |
 | 7 | Meta Pixel + GA4 | ⏳ **to do** | Blocked on Alex creating the accounts. See "To do" below. |
 
@@ -34,10 +34,12 @@ Blocked on: **Alex creating the accounts** (needs the email set up first).
 2. Claude adds both to `AttractAcquisition/watch-schedule-website`, behind a cookie-consent banner (users are in the EU and South Africa), so neither fires until consent is given.
 3. Check with Meta Pixel Helper and GA4 DebugView on the live site.
 
-## Merge / deploy status (7 Dec)
-- Merged: #32 print clean-up, #34 onboarding + referral (migration `20261207010000` applied), #35 feedback widget (migration `20261207030000` applied).
-- Migration `20261207020000` (special days) applied live: 96 preset rows across 48 vessels.
-- **Waiting:** the 8 Edge Functions that depend on the special-days engine change must be deployed from `feat/special-days` with the Supabase CLI before PR #33 is merged (then #36 what's-new): `generate-schedule suggest-generation-horizon override-assignment import-watch-history restore-rota schedule-chat seed-fairness` (JWT on) and `calendar-feed --no-verify-jwt`. Project ref `gvpyknochnntoqsetomk`.
+## Merge / deploy status (7 Dec) — DONE
+- Merged and live on app.watchschedule.com: #32 print clean-up, #34 onboarding + referral, #35 feedback widget, #33 special days, #36 what's-new popup.
+- Migrations applied live: `20261207010000` onboarding/referral (48 accounts got unique codes), `20261207030000` app_feedback, `20261207020000` special days (96 preset rows, 48 vessels), `20261207040000` app-media bucket.
+- 8 Edge Functions redeployed from `feat/special-days` by Alex via the CLI (generate-schedule, suggest-generation-horizon, override-assignment, import-watch-history, restore-rota, schedule-chat, seed-fairness; calendar-feed with `--no-verify-jwt`). Verified: versions bumped, calendar-feed JWT still off, unauthenticated call refused.
+- Tutorial video uploaded to `app-media/tutorial/watchschedule-onboarding-1080p.mp4` (serves ranges).
+- Still open: #37 email verification (draft, waiting on Resend), website PR #5 (merging deploys the site), Meta Pixel + GA4 (waiting on accounts).
 
 ## Decisions
 - 7 Dec: existing users with fake emails — leave for now.
