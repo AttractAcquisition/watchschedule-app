@@ -24,7 +24,7 @@ describe('WhatsNewPopup', () => {
     fireEvent.click(screen.getByText('Next'))
     expect(await screen.findByText(/we appreciate your feedback|We appreciate your feedback/i)).toBeTruthy()
     fireEvent.click(screen.getByText('Skip'))
-    expect(document.querySelector('video')?.getAttribute('src')).toContain('tutorial/watchschedule-onboarding.mp4')
+    expect(document.querySelector('video')?.getAttribute('src')).toContain('/storage/v1/object/public/app-media/tutorial/watchschedule-onboarding-1080p.mp4')
     fireEvent.click(screen.getByText('Finish'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(localStorage.getItem('ws_whatsnew_u1')).toBe('2026-12-07')
