@@ -2,8 +2,9 @@
 // show a new popup to everyone once; the list is plain data so it is easy to edit.
 export const WHATS_NEW_VERSION = '2026-12-07'
 export const VESSEL_COUNT = 35
-// Set to the hosted MP4 once supplied. Empty = placeholder is shown.
-export const TUTORIAL_VIDEO_URL = ''
+// 720p web copy of the onboarding tutorial, served from app/public/tutorial.
+// Empty string = the "coming soon" placeholder is shown instead.
+export const TUTORIAL_VIDEO_URL = `${import.meta.env.BASE_URL}tutorial/watchschedule-onboarding.mp4`
 
 export const WHATS_NEW_ITEMS: { title: string; body: string }[] = [
   { title: 'Calendar views', body: 'Switch the dashboard between Month, Week, List and By crew. Full crew names are shown instead of initials.' },

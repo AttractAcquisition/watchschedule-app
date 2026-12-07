@@ -54,7 +54,7 @@ export default function WhatsNewPopup() {
             <h2 className="text-ws-xl font-semibold text-ws-text">Quick tutorial</h2>
             <p className="mt-ws-2 mb-ws-3 text-ws-sm text-ws-text-muted">If you are not aware of all the main features of Watch Schedule just yet, watch this quick tutorial.</p>
             {TUTORIAL_VIDEO_URL
-              ? <video controls className="w-full rounded-ws-sm" src={TUTORIAL_VIDEO_URL} />
+              ? <video controls playsInline preload="metadata" className="w-full rounded-ws-sm" src={TUTORIAL_VIDEO_URL} />
               : <div role="img" aria-label="Tutorial video coming soon" className="flex aspect-video items-center justify-center rounded-ws-sm border border-ws-line bg-ws-steel-3 text-ws-sm text-ws-text-faint">Tutorial video coming soon</div>}
             <div className="mt-ws-4 text-right"><button type="button" className={btn} onClick={finish}>Finish</button></div>
           </>
