@@ -4,10 +4,10 @@ Owner: Alex. Updated as work lands. Status: ✅ done · 🟡 built, waiting on s
 
 | # | Item | Status | Branch / notes |
 |---|------|--------|----------------|
-| 1 | Print view clean-up | ✅ built, pushed (not merged) | `feat/print-cleanup`. Special-day shading switches on once item 2 supplies the data. |
+| 1 | Print view clean-up | ✅ built, pushed (not merged) | `feat/print-cleanup`. Special-day shading is wired in by `feat/special-days`. |
 | 5 | Email verification at sign-up | 🟡 code built, **go-live is a to-do** | `feat/email-verification`. See "To do" below. |
 | 4 | Referral link + onboarding fields | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/onboarding-referral`. Migration `20261207010000` was run against the live database inside a rolled-back transaction: all checks passed, nothing kept. Apply with the merge/deploy. |
-| 2 | Special days / holidays + weighting | ⏳ | Touches the fairness engine: doc first, audit gate. Default weight 1.5 (weekday 1.0, weekend day 1.3, Friday 1.5). |
+| 2 | Special days / holidays + weighting | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/special-days` (stacked on `feat/print-cleanup`, so merge the print branch first). Audit gate passed: engine byte-identical with no special days, 138/138 engine tests, 151/151 app tests. Migration `20261207020000` run against the live database in a rolled-back transaction. Default weight 1.5, added on top of weekend/Friday weights. |
 | 3 | Feedback widget (bottom right) | ⏳ | Uses the referral link from item 4. |
 | 8 | "What's new" popup flow | ⏳ | Feature list to be drafted for Alex's approval. Tutorial video: placeholder until Alex sends the MP4. |
 | 6 | Website social proof | ⏳ | Website repo needed. |
@@ -29,4 +29,5 @@ Why the order matters: Supabase's built-in sender only reliably reaches team add
 ## Decisions
 - 7 Dec: existing users with fake emails — leave for now.
 - 7 Dec: special days default weight 1.5; captain can change it per day.
+- 7 Dec: migrations are applied at merge/deploy time, by Claude, with Alex's go-ahead.
 - 7 Dec: Watch Schedule is edited through the GitHub repo `AttractAcquisition/watchschedule-app`, one branch per item.
