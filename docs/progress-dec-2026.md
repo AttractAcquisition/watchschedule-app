@@ -6,7 +6,7 @@ Owner: Alex. Updated as work lands. Status: ✅ done · 🟡 built, waiting on s
 |---|------|--------|----------------|
 | 1 | Print view clean-up | ✅ built, pushed (not merged) | `feat/print-cleanup`. Special-day shading switches on once item 2 supplies the data. |
 | 5 | Email verification at sign-up | 🟡 code built, **go-live is a to-do** | `feat/email-verification`. See "To do" below. |
-| 4 | Referral link + onboarding fields | ⏳ | |
+| 4 | Referral link + onboarding fields | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/onboarding-referral`. Migration `20261207010000` was run against the live database inside a rolled-back transaction: all checks passed, nothing kept. Apply with the merge/deploy. |
 | 2 | Special days / holidays + weighting | ⏳ | Touches the fairness engine: doc first, audit gate. Default weight 1.5 (weekday 1.0, weekend day 1.3, Friday 1.5). |
 | 3 | Feedback widget (bottom right) | ⏳ | Uses the referral link from item 4. |
 | 8 | "What's new" popup flow | ⏳ | Feature list to be drafted for Alex's approval. Tutorial video: placeholder until Alex sends the MP4. |
