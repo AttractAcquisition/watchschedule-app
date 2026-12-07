@@ -4,13 +4,14 @@
 // Errors are spoken in the interface voice — never raw Supabase codes.
 // (OAuth is deferred: it needs provider credentials configured server-side;
 // noted for a later phase per frontend.md §4.1.)
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { Anchor, Loader2 } from 'lucide-react'
+import { Anchor, Loader2, MailCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthGate'
 import { ZONE_PATH } from '../auth/gate'
 import { PASSWORD_MIN_LENGTH } from '../auth/accountValidation'
+import { authRedirectUrl } from '../lib/appUrl'
 
 type Mode = 'signin' | 'signup'
 
@@ -22,7 +23,7 @@ function humanError(message: string, mode: Mode): string {
   if (m.includes('already registered') || m.includes('already been registered'))
     return 'That email is already registered. Sign in instead.'
   if (m.includes('email not confirmed'))
-    return 'Please confirm your email first — check your inbox — then sign in.'
+    return 'Please verify your email first — open the link we sent you — then sign in.'
   if (m.includes('password') && (m.includes('6') || m.includes('short') || m.includes('weak')))
     return 'Use a password of at least 6 characters.'
   if (m.includes('rate limit') || m.includes('too many'))
@@ -46,6 +47,32 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // Set once sign-up (or a sign-in attempt) reveals an address that still has to be verified.
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null)
+  const [needsVerify, setNeedsVerify] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000)
+    return () => clearTimeout(t)
+  }, [cooldown])
+
+  async function resend(address: string) {
+    setError(null)
+    setNotice(null)
+    setBusy(true)
+    try {
+      const { error } = await supabase.auth.resend({ type: 'signup', email: address, options: { emailRedirectTo: authRedirectUrl('/') } })
+      if (error) throw error
+      setNotice('Verification email sent again. It can take a minute to arrive — check spam too.')
+      setCooldown(60)
+    } catch (err) {
+      setError(humanError(err instanceof Error ? err.message : 'Unknown error', 'signup'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // Already authenticated -> let the gate route onward (no flash).
   if (!gateLoading && session && zone !== 'login') {
@@ -59,16 +86,29 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
     setBusy(true)
     try {
       if (mode === 'signin') {
+        setNeedsVerify(false)
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-        if (error) throw error
+        if (error) {
+          if (error.message.toLowerCase().includes('email not confirmed')) setNeedsVerify(true)
+          throw error
+        }
         // On success, onAuthStateChange updates the gate and we redirect above.
       } else {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { emailRedirectTo: authRedirectUrl('/') },
+        })
         if (error) throw error
+        // With confirmation on, Supabase answers an already-registered address with a
+        // user that has no identities (so account existence is not leaked by an error).
+        if (!data.session && data.user && data.user.identities?.length === 0) {
+          throw new Error('User already registered')
+        }
         if (!data.session) {
-          // Email-confirmation is enabled: no session yet.
-          setNotice('Account created. Check your email to confirm, then sign in.')
-          setMode('signin')
+          // Email verification is enabled: no session until the link is opened.
+          setPendingEmail(email.trim())
+          setCooldown(60)
         }
         // If a session WAS returned (auto-confirm), the gate routes onward.
       }
@@ -78,6 +118,43 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
     } finally {
       setBusy(false)
     }
+  }
+
+  if (pendingEmail) {
+    return (
+      <main
+        className="flex min-h-full items-center justify-center p-ws-5"
+        style={{ background: 'radial-gradient(1200px 600px at 50% -10%, var(--ws-steel) 0%, var(--ws-navy) 35%, var(--ws-navy-deep) 100%)' }}
+      >
+        <div className="w-full max-w-sm rounded-ws-lg border border-ws-line bg-ws-steel p-ws-6 text-center shadow-ws-lg">
+          <MailCheck className="mx-auto h-8 w-8 text-ws-gold" strokeWidth={1.5} aria-hidden />
+          <h1 className="mt-ws-3 font-display text-ws-lg tracking-ws-tight text-ws-offwhite">Check your inbox</h1>
+          <p className="mt-ws-2 break-words text-ws-sm text-ws-text-muted">
+            We sent a verification link to <strong className="text-ws-text">{pendingEmail}</strong>. Open it to activate your account, then sign in.
+          </p>
+          {error && <p role="alert" className="mt-ws-3 text-ws-sm text-ws-alert">{error}</p>}
+          {notice && <p role="status" className="mt-ws-3 text-ws-sm text-ws-ok">{notice}</p>}
+          <button
+            type="button"
+            disabled={busy || cooldown > 0}
+            onClick={() => resend(pendingEmail)}
+            className="mt-ws-4 flex w-full items-center justify-center gap-ws-2 rounded-ws-sm bg-ws-gold px-ws-4 py-ws-2 font-ui font-semibold text-ws-text-on-gold transition-all hover:bg-ws-gold-bright disabled:bg-ws-steel-3 disabled:text-ws-text-faint"
+          >
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+            {cooldown > 0 ? `Resend email (${cooldown}s)` : 'Resend email'}
+          </button>
+          <p className="mt-ws-4 text-ws-sm text-ws-text-muted">
+            Wrong address?{' '}
+            <button type="button" onClick={() => { setPendingEmail(null); setError(null); setNotice(null) }} className="font-medium text-ws-gold hover:text-ws-gold-bright">
+              Use a different email
+            </button>
+          </p>
+          <button type="button" onClick={() => { setPendingEmail(null); setMode('signin'); setError(null); setNotice(null) }} className="mt-ws-2 text-ws-sm font-medium text-ws-gold hover:text-ws-gold-bright">
+            Back to sign in
+          </button>
+        </div>
+      </main>
+    )
   }
 
   return (
@@ -146,6 +223,16 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
             <p role="status" className="text-ws-sm text-ws-ok">
               {notice}
             </p>
+          )}
+          {mode === 'signin' && needsVerify && (
+            <button
+              type="button"
+              disabled={busy || cooldown > 0}
+              onClick={() => resend(email.trim())}
+              className="text-ws-sm font-medium text-ws-gold hover:text-ws-gold-bright disabled:text-ws-text-faint"
+            >
+              {cooldown > 0 ? `Resend verification email (${cooldown}s)` : 'Resend verification email'}
+            </button>
           )}
 
           <button
