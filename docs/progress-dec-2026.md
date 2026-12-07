@@ -1,0 +1,32 @@
+# Progress log — December 2026 additions
+
+Owner: Alex. Updated as work lands. Status: ✅ done · 🟡 built, waiting on something · ⏳ to do.
+
+| # | Item | Status | Branch / notes |
+|---|------|--------|----------------|
+| 1 | Print view clean-up | ✅ built, pushed (not merged) | `feat/print-cleanup`. Special-day shading switches on once item 2 supplies the data. |
+| 5 | Email verification at sign-up | 🟡 code built, **go-live is a to-do** | `feat/email-verification`. See "To do" below. |
+| 4 | Referral link + onboarding fields | ⏳ | |
+| 2 | Special days / holidays + weighting | ⏳ | Touches the fairness engine: doc first, audit gate. Default weight 1.5 (weekday 1.0, weekend day 1.3, Friday 1.5). |
+| 3 | Feedback widget (bottom right) | ⏳ | Uses the referral link from item 4. |
+| 8 | "What's new" popup flow | ⏳ | Feature list to be drafted for Alex's approval. Tutorial video: placeholder until Alex sends the MP4. |
+| 6 | Website social proof | ⏳ | Website repo needed. |
+| 7 | Meta Pixel + GA4 | ⏳ | Alex to send the Pixel ID and GA4 Measurement ID when we get here. |
+
+## To do — email verification go-live (item 5)
+
+Blocked on: **a Resend account** (Alex to create it).
+
+1. Create a Resend account and add + verify the domain `watchschedule.com` (DNS records at the domain host). Sender: `no-reply@watchschedule.com`.
+2. In Supabase (project `gvpyknochnntoqsetomk` only) → Authentication → Emails → SMTP Settings: enable custom SMTP with the Resend SMTP details. **Alex enters the SMTP password himself** (Claude may not enter credentials). Claude fills the other fields.
+3. Branded confirmation email template (Authentication → Emails → Templates).
+4. Merge `feat/email-verification` and deploy, so the new "Check your inbox" screen is live.
+5. Turn on Authentication → Sign In / Providers → **Confirm email**.
+6. Test with a real sign-up address. Existing 48 accounts are unaffected (all already confirmed); fake-email users are left alone for now, by decision.
+
+Why the order matters: Supabase's built-in sender only reliably reaches team addresses, so turning "Confirm email" on before custom SMTP would lock real new users out.
+
+## Decisions
+- 7 Dec: existing users with fake emails — leave for now.
+- 7 Dec: special days default weight 1.5; captain can change it per day.
+- 7 Dec: Watch Schedule is edited through the GitHub repo `AttractAcquisition/watchschedule-app`, one branch per item.
