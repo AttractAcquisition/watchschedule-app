@@ -460,6 +460,21 @@ export type Database = {
           },
         ]
       }
+      app_feedback: {
+        Row: {
+          id: string
+          user_id: string
+          vessel_id: string | null
+          usefulness: number
+          recommend: number
+          comment: string | null
+          source: "widget" | "whats_new"
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       profiles: {
         Row: {
           details_completed_at: string | null
@@ -1038,6 +1053,10 @@ export type Database = {
       }
       save_onboarding_details: {
         Args: { p_full_name: string; p_vessel_name: string; p_phone: string; p_referral_code?: string }
+        Returns: undefined
+      }
+      submit_feedback: {
+        Args: { p_usefulness: number; p_recommend: number; p_comment?: string; p_source?: string }
         Returns: undefined
       }
       set_watch_mode: {

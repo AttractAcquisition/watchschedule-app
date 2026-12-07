@@ -56,6 +56,8 @@
 
 > Approved 7 December 2026: **onboarding details and referrals** ([docs/onboarding-referral.md](docs/onboarding-referral.md)). A new first onboarding step collects name and surname, vessel name and contact number (email from the login; referral code optional, pre-filled from `/signup?ref=CODE`). New `profiles` columns `phone`, `referral_code` (every account has one), `referred_by`, `details_completed_at`; written only through the RPC `save_onboarding_details`, with `referral_code`/`referred_by`/`details_completed_at` guarded against direct client writes by flag `app.profile_details_rpc`. Migration `20261207010000`. The referral reward itself is applied later, with Stripe.
 
+> Approved 7 December 2026: **feedback widget and referral offer** ([docs/feedback-widget.md](docs/feedback-widget.md)). A bottom-right "Feedback" pill in the app zone collects two 1-5 ratings and a comment, shows the 100%-off-for-2-months referral offer and the captain's own link, and disappears once submitted; the link stays in Settings > Account. New table `app_feedback` (own-row SELECT only), written solely by the RPC `submit_feedback` (one submission per user), migration `20261207030000`. The reward is only recorded via `referred_by`; applied later with Stripe. Engine untouched.
+
 This is the persistent operating contract for building WatchSchedule. Follow it in **every** session. It is derived **from `/docs`** — the six specification documents are the source of truth. This file summarises them; it never overrides them. When this file and a doc disagree, the doc wins and this file should be corrected.
 
 ---
