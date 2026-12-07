@@ -10,8 +10,8 @@ Owner: Alex. Updated as work lands. Status: ✅ done · 🟡 built, waiting on s
 | 2 | Special days / holidays + weighting | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/special-days` (stacked on `feat/print-cleanup`, so merge the print branch first). Audit gate passed: engine byte-identical with no special days, 138/138 engine tests, 151/151 app tests. Migration `20261207020000` run against the live database in a rolled-back transaction. Default weight 1.5, added on top of weekend/Friday weights. |
 | 3 | Feedback widget (bottom right) | 🟡 | Built on `feat/feedback-widget` (stacked on `feat/onboarding-referral`). Migration `20261207030000` validated in a rolled-back run, **not applied**. Reward only recorded via `referred_by`; applied with Stripe later. |
 | 8 | "What's new" popup flow | 🟡 | Built on `feat/whats-new` (stacked on `feat/feedback-widget`). Approved list: calendar views, special days, cleaner printouts, refer a colleague, live calendar link, add to calendar. Tutorial video is a placeholder until Alex sends the MP4 (`TUTORIAL_VIDEO_URL`). Ship after items 1, 2, 4 are merged so the list is true. |
-| 6 | Website social proof | ⏳ | Website repo needed. |
-| 7 | Meta Pixel + GA4 | ⏳ | Alex to send the Pixel ID and GA4 Measurement ID when we get here. |
+| 6 | Website social proof | ⏳ | Website repo: `AttractAcquisition/watch-schedule-website`. |
+| 7 | Meta Pixel + GA4 | ⏳ **to do** | Blocked on Alex creating the accounts. See "To do" below. |
 
 ## To do — email verification go-live (item 5)
 
@@ -25,6 +25,14 @@ Blocked on: **a Resend account** (Alex to create it).
 6. Test with a real sign-up address. Existing 48 accounts are unaffected (all already confirmed); fake-email users are left alone for now, by decision.
 
 Why the order matters: Supabase's built-in sender only reliably reaches team addresses, so turning "Confirm email" on before custom SMTP would lock real new users out.
+
+## To do — Meta Pixel + GA4 on the website (item 7)
+
+Blocked on: **Alex creating the accounts** (needs the email set up first).
+
+1. Create the Meta Pixel and the GA4 property; send Claude the **Pixel ID** and the **GA4 Measurement ID** (`G-XXXXXXX`). These are public IDs, not secrets.
+2. Claude adds both to `AttractAcquisition/watch-schedule-website`, behind a cookie-consent banner (users are in the EU and South Africa), so neither fires until consent is given.
+3. Check with Meta Pixel Helper and GA4 DebugView on the live site.
 
 ## Decisions
 - 7 Dec: existing users with fake emails — leave for now.
