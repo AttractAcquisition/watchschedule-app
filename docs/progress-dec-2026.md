@@ -8,7 +8,7 @@ Owner: Alex. Updated as work lands. Status: ✅ done · 🟡 built, waiting on s
 | 5 | Email verification at sign-up | 🟡 code built, **go-live is a to-do** | `feat/email-verification`. See "To do" below. |
 | 4 | Referral link + onboarding fields | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/onboarding-referral`. Migration `20261207010000` was run against the live database inside a rolled-back transaction: all checks passed, nothing kept. Apply with the merge/deploy. |
 | 2 | Special days / holidays + weighting | 🟡 built, pushed (not merged); **migration not yet applied** | `feat/special-days` (stacked on `feat/print-cleanup`, so merge the print branch first). Audit gate passed: engine byte-identical with no special days, 138/138 engine tests, 151/151 app tests. Migration `20261207020000` run against the live database in a rolled-back transaction. Default weight 1.5, added on top of weekend/Friday weights. |
-| 3 | Feedback widget (bottom right) | ⏳ | Uses the referral link from item 4. |
+| 3 | Feedback widget (bottom right) | 🟡 | Built on `feat/feedback-widget` (stacked on `feat/onboarding-referral`). Migration `20261207030000` validated in a rolled-back run, **not applied**. Reward only recorded via `referred_by`; applied with Stripe later. |
 | 8 | "What's new" popup flow | ⏳ | Feature list to be drafted for Alex's approval. Tutorial video: placeholder until Alex sends the MP4. |
 | 6 | Website social proof | ⏳ | Website repo needed. |
 | 7 | Meta Pixel + GA4 | ⏳ | Alex to send the Pixel ID and GA4 Measurement ID when we get here. |
