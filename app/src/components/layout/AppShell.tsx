@@ -4,6 +4,7 @@
 import { Outlet } from 'react-router-dom'
 import TopBar from './TopBar'
 import FeedbackWidget from '../feedback/FeedbackWidget'
+import WhatsNewPopup from '../whatsnew/WhatsNewPopup'
 
 export default function AppShell() {
   return (
@@ -13,6 +14,7 @@ export default function AppShell() {
         <Outlet />
       </main>
       <FeedbackWidget />
+      <WhatsNewPopup />
     </div>
   )
 }
