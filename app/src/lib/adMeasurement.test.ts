@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://app.watchschedule.com/signup"}
 import { afterEach, expect, it } from 'vitest'
-import { measureFirstSchedule, measureVerifiedSignup, rememberNewSignup } from './adMeasurement'
+import { signupMeasurementData, measureFirstSchedule, measureVerifiedSignup, rememberNewSignup } from './adMeasurement'
 
 const allow = () => { document.cookie = 'ws_marketing=allow; path=/' }
 const frame = () => document.querySelector('iframe')
@@ -36,7 +36,7 @@ it('counts a matching confirmed signup once and isolates it from the app URL and
   expect(frame()).toBe(f)
   dispatchEvent(new MessageEvent('message', { origin: 'https://watchschedule.com', source: f.contentWindow, data: ack }))
   measureVerifiedSignup(user)
-  expect(frame()).toBeNull()
+  expect(document.querySelectorAll('iframe')).toHaveLength(1)
   expect(localStorage.getItem('ws.measure.CompleteRegistration.captain')).toBe('sent')
 })
 it('counts only one first schedule per vessel when the success handler repeats', () => {
@@ -47,5 +47,31 @@ it('counts only one first schedule per vessel when the success handler repeats',
   const id = localStorage.getItem('ws.measure.FirstWatchScheduleCreated.vessel')
   dispatchEvent(new MessageEvent('message', { origin: 'https://watchschedule.com', source: f.contentWindow, data: { type: 'ws-measured', id } }))
   measureFirstSchedule('vessel')
+  expect(document.querySelectorAll('iframe')).toHaveLength(1)
+  expect(localStorage.getItem('ws.measure.FirstWatchScheduleCreated.vessel')).toBe('sent')
+})
+
+it('stores only validated paid ad identifiers on a consented signup', () => {
+  document.cookie = 'ws_paid_visit=120001.120002.120003.ig; path=/'
+  expect(signupMeasurementData()).toBeUndefined()
+  allow()
+  expect(signupMeasurementData()?.ws_paid_attribution).toEqual({
+    campaign_id: '120001', ad_set_id: '120002', ad_id: '120003', publisher: 'ig', medium: 'paid_social',
+  })
+  document.cookie = 'ws_paid_visit=not-an-ad.120002.120003.ig; path=/'
+  expect(signupMeasurementData()?.ws_paid_attribution).toBeUndefined()
+})
+
+it('uses the same opaque event ID when a fresh confirmation opens in another consenting browser', () => {
+  allow()
+  const id = crypto.randomUUID()
+  const user = { id: 'other-browser', user_metadata: { ws_registration_event_id: id } }
+  measureVerifiedSignup({ ...user, email_confirmed_at: '2020-01-01' })
   expect(frame()).toBeNull()
+  measureVerifiedSignup({ ...user, email_confirmed_at: new Date().toISOString() })
+  const f = frame()!
+  expect(f).not.toBeNull()
+  expect(localStorage.getItem('ws.measure.CompleteRegistration.other-browser')).toBe(id)
+  dispatchEvent(new MessageEvent('message', { origin: 'https://watchschedule.com', source: f.contentWindow, data: { type: 'ws-measured', id } }))
+  expect(localStorage.getItem('ws.measure.CompleteRegistration.other-browser')).toBe('sent')
 })

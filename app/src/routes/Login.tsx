@@ -13,7 +13,7 @@ import { ZONE_PATH } from '../auth/gate'
 import { PASSWORD_MIN_LENGTH } from '../auth/accountValidation'
 import { authRedirectUrl } from '../lib/appUrl'
 
-import { rememberNewSignup, measureVerifiedSignup } from '../lib/adMeasurement'
+import { marketingChoice, measureSignupForm, measureSubmittedSignup, rememberNewSignup, measureVerifiedSignup, setSignupConsent, signupMeasurementData } from '../lib/adMeasurement'
 
 type Mode = 'signin' | 'signup'
 
@@ -44,6 +44,8 @@ function humanError(message: string, mode: Mode): string {
 export default function Login({ initialMode = 'signin' }: { initialMode?: Mode } = {}) {
   const { loading: gateLoading, session, zone } = useAuth()
   const [mode, setMode] = useState<Mode>(initialMode)
+  const [consentChoice, setConsentChoice] = useState(marketingChoice)
+  const [offerConsent] = useState(() => !marketingChoice() && location.hostname === 'app.watchschedule.com')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -59,6 +61,10 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
     const t = setTimeout(() => setCooldown((c) => c - 1), 1000)
     return () => clearTimeout(t)
   }, [cooldown])
+
+  useEffect(() => {
+    if (mode === 'signup' && !gateLoading && !session && !pendingEmail) measureSignupForm()
+  }, [mode, gateLoading, session, pendingEmail, consentChoice])
 
   async function resend(address: string) {
     setError(null)
@@ -99,7 +105,7 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: authRedirectUrl('/') },
+          options: { emailRedirectTo: authRedirectUrl('/'), data: signupMeasurementData() },
         })
         if (error) throw error
         // With confirmation on, Supabase answers an already-registered address with a
@@ -107,7 +113,10 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
         if (!data.session && data.user && data.user.identities?.length === 0) {
           throw new Error('User already registered')
         }
-        if (data.user) rememberNewSignup(data.user.id)
+        if (data.user?.id) {
+          rememberNewSignup(data.user.id)
+          measureSubmittedSignup(data.user.id)
+        }
         if (data.session) measureVerifiedSignup(data.session.user)
         if (!data.session) {
           // Email verification is enabled: no session until the link is opened.
@@ -185,6 +194,16 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
           {mode === 'signin' ? 'Sign in to continue' : 'Set up your vessel'}
         </h1>
 
+        {mode === 'signup' && offerConsent && (
+          <label className="mt-ws-3 flex items-start gap-ws-2 text-ws-sm text-ws-text-muted">
+            <input type="checkbox" checked={consentChoice === 'allow'} onChange={(e) => {
+              setSignupConsent(e.target.checked)
+              setConsentChoice(marketingChoice())
+            }} />
+            <span>Allow optional advertising measurement for signup and your first watch schedule.
+              {' '}<a className="underline" href="https://watchschedule.com/privacy" target="_blank" rel="noreferrer">Privacy policy</a></span>
+          </label>
+        )}
         <form onSubmit={onSubmit} className="mt-ws-5 space-y-ws-4">
           <div className="space-y-ws-2">
             <label htmlFor="email" className="block text-ws-sm font-medium text-ws-text-muted">
