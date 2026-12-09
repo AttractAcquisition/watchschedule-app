@@ -13,6 +13,8 @@ import { ZONE_PATH } from '../auth/gate'
 import { PASSWORD_MIN_LENGTH } from '../auth/accountValidation'
 import { authRedirectUrl } from '../lib/appUrl'
 
+import { rememberNewSignup, measureVerifiedSignup } from '../lib/adMeasurement'
+
 type Mode = 'signin' | 'signup'
 
 // Translate Supabase auth errors into the product's voice.
@@ -105,6 +107,8 @@ export default function Login({ initialMode = 'signin' }: { initialMode?: Mode }
         if (!data.session && data.user && data.user.identities?.length === 0) {
           throw new Error('User already registered')
         }
+        if (data.user) rememberNewSignup(data.user.id)
+        if (data.session) measureVerifiedSignup(data.session.user)
         if (!data.session) {
           // Email verification is enabled: no session until the link is opened.
           setPendingEmail(email.trim())

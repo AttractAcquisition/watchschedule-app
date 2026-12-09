@@ -19,6 +19,8 @@ import { queryClient } from '../lib/queryClient'
 import { profileQueryKey } from './useProfile'
 import type { RecoveryStatus } from './authState'
 
+import { measureVerifiedSignup } from '../lib/adMeasurement'
+
 interface AuthState {
   loading: boolean
   session: Session | null
@@ -65,6 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
   }, [userId, sessionLoading, refreshUser])
+
+  useEffect(() => {
+    if (!sessionLoading && !callbackError && recovery === 'none') measureVerifiedSignup(session?.user)
+  }, [sessionLoading, session, callbackError, recovery])
 
   const zone = resolveZone(!!session, profile)
 

@@ -12,6 +12,7 @@ import { AlertTriangle, Loader2, Sparkles, Upload, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { queryClient } from '../../lib/queryClient'
 import { useAuth } from '../../auth/AuthGate'
+import { measureFirstSchedule } from '../../lib/adMeasurement'
 import { profileQueryKey } from '../../auth/useProfile'
 
 interface SeedMember { crew_id: string; total_watches: number; weekend_watches: number; friday_watches: number; fairness_score: number }
@@ -76,7 +77,7 @@ export default function StepGenerate() {
   async function onGenerate() {
     setError(null); setGenerating(true)
     try {
-      const { data, error } = await supabase.functions.invoke<{ requires_pin_consent?: boolean }>('generate-schedule', { body: { regenerate: false } })
+      const { data, error } = await supabase.functions.invoke<{ schedule_id?: string; requires_pin_consent?: boolean }>('generate-schedule', { body: { regenerate: false } })
       if (error) throw error
       // docs/fixed-watches.md — a pin still awaiting consent refuses the run.
       if (data?.requires_pin_consent) {
@@ -84,6 +85,7 @@ export default function StepGenerate() {
         setGenerating(false)
         return
       }
+      if (data?.schedule_id && vesselId) measureFirstSchedule(vesselId)
       if (userId) await queryClient.invalidateQueries({ queryKey: profileQueryKey(userId) })
       navigate('/dashboard', { replace: true })
     } catch {
