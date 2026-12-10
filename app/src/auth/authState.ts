@@ -1,7 +1,7 @@
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js'
 
 export type RecoveryStatus = 'none' | 'processing' | 'ready' | 'invalid'
-export interface SessionState { session: Session | null; loading: boolean; recovery: RecoveryStatus; callbackError?: boolean }
+export interface SessionState { session: Session | null; loading: boolean; recovery: RecoveryStatus; callbackError?: boolean; signupCallbackUser?: string }
 
 // Retain callback shape, never callback credentials or raw provider errors.
 export function callbackIntent(url: URL) {
@@ -12,6 +12,8 @@ export function callbackIntent(url: URL) {
     recovery: type === 'recovery' || (url.pathname === '/reset-password' &&
       ['access_token', 'refresh_token', 'code', 'token_hash', 'error', 'error_code'].some(has)) ||
       (url.pathname === '/' && ['error', 'error_code'].some(has)),
+    signupCallback: (!type || type === 'signup') && !has('error') && !has('error_code') &&
+      ['access_token', 'code', 'token_hash'].some(has),
     callback: ['access_token', 'refresh_token', 'code', 'token_hash', 'error', 'error_code'].some(has),
   }
 }
@@ -90,7 +92,8 @@ export function createAuthState(auth: {
         publish({ session: data.session, recovery: initial.recovery ? 'invalid' : 'none', callbackError: true, loading: false })
       } else {
         const recovery = state.recovery === 'ready' || (!initial.callback && remembered(data.session))
-        publish({ session: data.session, recovery: recovery ? 'ready' : initial.recovery ? 'invalid' : 'none', loading: false })
+        publish({ session: data.session, recovery: recovery ? 'ready' : initial.recovery ? 'invalid' : 'none', loading: false,
+          signupCallbackUser: initial.signupCallback && !initial.recovery && !recovery ? data.session?.user.id : undefined })
       }
     } catch {
       clearMarker()
