@@ -4,6 +4,8 @@ const website = 'https://watchschedule.com'
 const hasConsent = () => marketingChoice() === 'allow'
 const pendingSignup = 'ws.measure.pending-signup'
 const inFlight = new Set<string>()
+const queuePrefix = 'ws.measure.queue.'
+const maxAge = 24 * 60 * 60 * 1000
 type Conversion = 'SignupFormViewed' | 'SignupSubmitted' | 'CompleteRegistration' | 'FirstWatchScheduleCreated'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const production = () => location.hostname === 'app.watchschedule.com'
@@ -16,7 +18,10 @@ export function marketingChoice() {
 export function setSignupConsent(allow: boolean) {
   if (!production()) return
   document.cookie = `ws_marketing=${allow ? 'allow' : 'deny'}; Domain=watchschedule.com; Path=/; Max-Age=15552000; SameSite=Lax; Secure`
-  if (!allow) document.cookie = 'ws_paid_visit=; Domain=watchschedule.com; Path=/; Max-Age=0; SameSite=Lax; Secure'
+  if (!allow) {
+    document.cookie = 'ws_paid_visit=; Domain=watchschedule.com; Path=/; Max-Age=0; SameSite=Lax; Secure'
+    resumeMeasurement() // Discard pending deliveries after withdrawal.
+  }
 }
 
 // Signup metadata is reporting data, never an authorization signal.
@@ -37,42 +42,78 @@ export function signupMeasurementData() {
 function sendOnce(event: Conversion, localId: string, stableId?: string, storage: Storage = localStorage) {
   if (!hasConsent() || location.hostname !== 'app.watchschedule.com') return
   const key = 'ws.measure.' + event + '.' + localId
-  if (inFlight.has(key)) return
-  const stored = storage.getItem(key)
-  if (stored === 'sent') return
-  const id = stableId || stored || crypto.randomUUID()
-  storage.setItem(key, id)
+  if (storage.getItem(key) === 'sent' || inFlight.has(key)) return
+  const queueKey = queuePrefix + event + '.' + localId
+  const queuedAt = Number(storage.getItem(queueKey)) || Date.now()
+  if (stableId) storage.setItem(key, stableId)
+  storage.setItem(queueKey, String(queuedAt))
   inFlight.add(key)
-  const frame = document.createElement('iframe')
-  frame.hidden = true
-  frame.title = 'Advertising measurement'
-  frame.referrerPolicy = 'no-referrer'
-  frame.src = website + '/measurement.html'
-  function cleanup() {
-    clearTimeout(timeout)
-    removeEventListener('message', onMessage)
-    frame.remove()
-    inFlight.delete(key)
-  }
-  function onMessage(message: MessageEvent) {
-    if (message.origin !== website || message.source !== frame.contentWindow ||
-        message.data?.type !== 'ws-measured' || message.data.id !== id) return
-    try {
+
+  async function deliver() {
+    if (!hasConsent() || !storage.getItem(queueKey) || Date.now() - queuedAt >= maxAge || storage.getItem(key) === 'sent') {
+      storage.removeItem(queueKey)
+      return
+    }
+    // Read after acquiring the lock: another tab may already have sent it.
+    const id = stableId || storage.getItem(key) || crypto.randomUUID()
+    storage.setItem(key, id)
+    const queued = await dispatchToFrame(event, id)
+    if (queued) {
       storage.setItem(key, 'sent')
+      storage.removeItem(queueKey)
       if (event === 'CompleteRegistration' && localStorage.getItem(pendingSignup) === localId)
         localStorage.removeItem(pendingSignup)
-    } finally {
-      // fbq has queued the request. Keep its document alive while Meta's
-      // library transmits it; the timeout removes the frame afterwards.
-      removeEventListener('message', onMessage)
     }
   }
-  const timeout = window.setTimeout(cleanup, 20000)
-  addEventListener('message', onMessage)
-  frame.onload = () => {
-    if (hasConsent()) frame.contentWindow?.postMessage({ type: 'ws-measure', event, id }, website)
-  }
-  document.body.appendChild(frame)
+  // Release on dispatch acknowledgement or timeout. Closing a tab also releases its Web Lock.
+  const attempt = navigator.locks ? navigator.locks.request(key, deliver) : deliver()
+  void attempt.catch(() => { /* The next visit can retry with the same event ID. */ })
+    .finally(() => inFlight.delete(key))
+}
+
+// An acknowledgement means the Pixel queued the event. Only Events Manager confirms receipt.
+function dispatchToFrame(event: Conversion, id: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const frame = document.createElement('iframe')
+    frame.hidden = true
+    frame.title = 'Advertising measurement'
+    frame.referrerPolicy = 'no-referrer'
+    frame.src = website + '/measurement.html'
+    function onMessage(message: MessageEvent) {
+      if (message.origin !== website || message.source !== frame.contentWindow ||
+          message.data?.type !== 'ws-measured' || message.data.id !== id) return
+      removeEventListener('message', onMessage)
+      resolve(true)
+    }
+    window.setTimeout(() => {
+      removeEventListener('message', onMessage)
+      frame.remove()
+      resolve(false)
+    }, 20000)
+    addEventListener('message', onMessage)
+    frame.onload = () => {
+      if (hasConsent()) frame.contentWindow?.postMessage({ type: 'ws-measure', event, id }, website)
+    }
+    document.body.appendChild(frame)
+  })
+}
+
+const queuedEvent = /^(SignupFormViewed|SignupSubmitted|CompleteRegistration|FirstWatchScheduleCreated)\.(.+)$/
+export function resumeMeasurement() {
+  if (!production()) return
+  try {
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage).filter(key => key.startsWith(queuePrefix))) {
+        const match = key.slice(queuePrefix.length).match(queuedEvent)
+        const created = Number(storage.getItem(key))
+        if (!match || !hasConsent() || !created || Date.now() - created >= maxAge) {
+          storage.removeItem(key)
+          continue
+        }
+        sendOnce(match[1] as Conversion, match[2], undefined, storage)
+      }
+    }
+  } catch { /* Advertising storage is optional. */ }
 }
 
 export function rememberNewSignup(userId: string) {

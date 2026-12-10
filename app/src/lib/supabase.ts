@@ -6,6 +6,7 @@
 // anon-scoped reader/writer subject to it.
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../types/db'
+import { measureVerifiedSignup } from './adMeasurement'
 import { callbackIntent, createAuthState } from '../auth/authState'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
@@ -32,6 +33,13 @@ export const authState = createAuthState(supabase.auth, {
   url: () => new URL(window.location.href),
   replace: path => window.history.replaceState(window.history.state, '', path),
   get storage() { return window.sessionStorage },
+})
+// Supabase resolves the confirmation once during startup. Focus refreshes, ordinary
+// sign-ins, and session broadcasts to other tabs must never create a conversion.
+void authState.ready.then(() => {
+  const { signupCallbackUser, session, recovery, callbackError } = authState.getSnapshot()
+  if (signupCallbackUser && session?.user.id === signupCallbackUser && !callbackError && recovery === 'none')
+    measureVerifiedSignup(session.user)
 })
 // A callback pasted/clicked while already on the exact same SPA path can be a
 // fragment-only navigation. auth-js consumes URLs at initialization, so reload

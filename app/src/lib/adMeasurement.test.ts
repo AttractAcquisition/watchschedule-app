@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://app.watchschedule.com/signup"}
-import { afterEach, expect, it } from 'vitest'
-import { signupMeasurementData, measureFirstSchedule, measureVerifiedSignup, rememberNewSignup } from './adMeasurement'
+import { afterEach, expect, it, vi } from 'vitest'
+import { signupMeasurementData, measureSignupForm, measureSubmittedSignup, resumeMeasurement, measureFirstSchedule, measureVerifiedSignup, rememberNewSignup } from './adMeasurement'
 
 const allow = () => { document.cookie = 'ws_marketing=allow; path=/' }
 const frame = () => document.querySelector('iframe')
 afterEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   document.cookie = 'ws_marketing=; Max-Age=0; path=/'
   document.body.replaceChildren()
 })
@@ -20,7 +21,7 @@ it('does not load advertising for declined or unverified signups or returning ac
   measureVerifiedSignup({ id: 'returning', email_confirmed_at: 'today' })
   expect(frame()).toBeNull()
 })
-it('counts a matching confirmed signup once and isolates it from the app URL and identity', () => {
+it('counts a matching confirmed signup once and isolates it from the app URL and identity', async () => {
   allow()
   rememberNewSignup('captain')
   const user = { id: 'captain', email_confirmed_at: 'today' }
@@ -37,9 +38,9 @@ it('counts a matching confirmed signup once and isolates it from the app URL and
   dispatchEvent(new MessageEvent('message', { origin: 'https://watchschedule.com', source: f.contentWindow, data: ack }))
   measureVerifiedSignup(user)
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
-  expect(localStorage.getItem('ws.measure.CompleteRegistration.captain')).toBe('sent')
+  await vi.waitFor(() => expect(localStorage.getItem('ws.measure.CompleteRegistration.captain')).toBe('sent'))
 })
-it('counts only one first schedule per vessel when the success handler repeats', () => {
+it('counts only one first schedule per vessel when the success handler repeats', async () => {
   allow()
   measureFirstSchedule('vessel')
   measureFirstSchedule('vessel')
@@ -48,7 +49,7 @@ it('counts only one first schedule per vessel when the success handler repeats',
   dispatchEvent(new MessageEvent('message', { origin: 'https://watchschedule.com', source: f.contentWindow, data: { type: 'ws-measured', id } }))
   measureFirstSchedule('vessel')
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
-  expect(localStorage.getItem('ws.measure.FirstWatchScheduleCreated.vessel')).toBe('sent')
+  await vi.waitFor(() => expect(localStorage.getItem('ws.measure.FirstWatchScheduleCreated.vessel')).toBe('sent'))
 })
 
 it('stores only validated paid ad identifiers on a consented signup', () => {
@@ -62,7 +63,7 @@ it('stores only validated paid ad identifiers on a consented signup', () => {
   expect(signupMeasurementData()?.ws_paid_attribution).toBeUndefined()
 })
 
-it('uses the same opaque event ID when a fresh confirmation opens in another consenting browser', () => {
+it('uses the same opaque event ID when a fresh confirmation opens in another consenting browser', async () => {
   allow()
   const id = crypto.randomUUID()
   const user = { id: 'other-browser', user_metadata: { ws_registration_event_id: id } }
@@ -73,5 +74,64 @@ it('uses the same opaque event ID when a fresh confirmation opens in another con
   expect(f).not.toBeNull()
   expect(localStorage.getItem('ws.measure.CompleteRegistration.other-browser')).toBe(id)
   dispatchEvent(new MessageEvent('message', { origin: 'https://watchschedule.com', source: f.contentWindow, data: { type: 'ws-measured', id } }))
-  expect(localStorage.getItem('ws.measure.CompleteRegistration.other-browser')).toBe('sent')
+  await vi.waitFor(() => expect(localStorage.getItem('ws.measure.CompleteRegistration.other-browser')).toBe('sent'))
+})
+
+
+it('retries interrupted form views and submissions using their original IDs', async () => {
+  vi.useFakeTimers()
+  try {
+    allow()
+    measureSignupForm()
+    measureSubmittedSignup('interrupted')
+    const viewId = sessionStorage.getItem('ws.measure.SignupFormViewed.tab')
+    const submitId = localStorage.getItem('ws.measure.SignupSubmitted.interrupted')
+    expect(viewId).toBeTruthy()
+    expect(submitId).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(20001)
+    expect(frame()).toBeNull()
+    resumeMeasurement()
+    const frames = Array.from(document.querySelectorAll('iframe'))
+    expect(frames).toHaveLength(2)
+    for (const f of frames) {
+      for (const id of [viewId, submitId]) {
+        dispatchEvent(new MessageEvent('message', { origin: 'https://watchschedule.com', source: f.contentWindow,
+          data: { type: 'ws-measured', id } }))
+      }
+    }
+    await vi.advanceTimersByTimeAsync(20001)
+    resumeMeasurement()
+    expect(frame()).toBeNull()
+    expect(sessionStorage.getItem('ws.measure.SignupFormViewed.tab')).toBe('sent')
+    expect(localStorage.getItem('ws.measure.SignupSubmitted.interrupted')).toBe('sent')
+  } finally { vi.useRealTimers() }
+})
+
+it('drops expired or declined pending events', () => {
+  const key = 'ws.measure.queue.SignupSubmitted.test'
+  localStorage.setItem(key, String(Date.now()))
+  resumeMeasurement()
+  expect(localStorage.getItem(key)).toBeNull()
+  allow()
+  localStorage.setItem(key, '1')
+  resumeMeasurement()
+  expect(localStorage.getItem(key)).toBeNull()
+  expect(frame()).toBeNull()
+})
+
+it('checks the receipt again when another tab wins the delivery lock', async () => {
+  allow()
+  const key = 'ws.measure.SignupSubmitted.concurrent'
+  const request = vi.fn(async (_name: string, deliver: () => Promise<void>) => {
+    localStorage.setItem(key, 'sent')
+    await deliver()
+  })
+  vi.stubGlobal('navigator', { locks: { request } })
+  try {
+    measureSubmittedSignup('concurrent')
+    expect(request).toHaveBeenCalledTimes(1)
+    await request.mock.results[0].value
+    expect(frame()).toBeNull()
+    expect(localStorage.getItem('ws.measure.queue.SignupSubmitted.concurrent')).toBeNull()
+  } finally { vi.unstubAllGlobals() }
 })
