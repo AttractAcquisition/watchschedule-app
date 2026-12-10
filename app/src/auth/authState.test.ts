@@ -69,3 +69,21 @@ describe('recovery session initialization', () => {
     expect(cleanCallbackUrl(new URL('https://app.watchschedule.com/reset-password?code=test&token_hash=test&keep=yes#access_token=test&refresh_token=test'))).toBe('/reset-password?keep=yes')
   })
 })
+
+
+it('identifies only the successful signup callback for registration measurement', async () => {
+  for (const [suffix, expected] of [
+    ['/#type=signup&access_token=test', true],
+    ['/?code=test', true],
+    ['/', false],
+    ['/#type=magiclink&access_token=test', false],
+    ['/#type=recovery&access_token=test', false],
+    ['/#error=denied', false],
+  ] as const) {
+    const f = fixture('https://app.watchschedule.com' + suffix, session())
+    const store = createAuthState(f.auth, f.browser)
+    await store.ready
+    expect(store.getSnapshot().signupCallbackUser).toBe(expected ? 'one' : undefined)
+    store.dispose()
+  }
+})
