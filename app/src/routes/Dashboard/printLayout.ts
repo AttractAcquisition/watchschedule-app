@@ -13,6 +13,7 @@ const schema = z.object({
   showTitle: z.boolean().default(true),
   showHeading: z.boolean().default(true),
   showDates: z.boolean().default(true),
+  showLaneNames: z.boolean().default(true),
   note: z.string().trim().max(120).default(''),
   logoId: z.string().uuid().nullable().default(null),
   logoPosition: z.enum(['left', 'center', 'right']).default('right'),

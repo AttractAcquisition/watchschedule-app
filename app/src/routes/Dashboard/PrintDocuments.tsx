@@ -24,7 +24,7 @@ function PrintHeader({ vesselName, eyebrow, range, month }: {
   const layout = useContext(Layout)
   const title = layout.showTitle ? layout.title || eyebrow : ''
   const caption = [title, layout.showDates && month].filter(Boolean).join(' · ')
-  const detail = month || layout.showDates ? range : undefined
+  const detail = (month ? layout.showLaneNames : layout.showDates) ? range : undefined
   const hasText = caption || layout.showHeading || detail || layout.note
   if (!hasText && !layout.logo) return null
   return (

@@ -112,3 +112,18 @@ it.each(['left', 'center', 'right'] as const)('renders a %s logo and independent
   expect(container).not.toHaveTextContent('Original')
   expect(container.querySelector('footer')).toHaveTextContent('watchschedule.com')
 })
+
+it('toggles calendar lane names independently of the month and daily labels', () => {
+  const lanes = [{ ...data.lanes[0], label: 'Deck' }, { ...data.lanes[0], id: 'engine', label: 'Engine' }]
+  const doc = (showLaneNames: boolean, showDates: boolean) => (
+    <SchedulePrintDoc data={{ ...data, lanes }} vesselName="Vessel" period={december} format="calendar"
+      layout={{ ...defaults, showLaneNames, showDates }} />
+  )
+  const { container, rerender } = render(doc(false, true))
+  expect(container.querySelector('header')).not.toHaveTextContent('Deck · Engine')
+  expect(container.querySelector('header')).toHaveTextContent('December 2026')
+  expect(screen.getAllByText('Deck').length).toBeGreaterThan(0)
+  rerender(doc(true, false))
+  expect(container.querySelector('header')).toHaveTextContent('Deck · Engine')
+  expect(container.querySelector('header')).not.toHaveTextContent('December 2026')
+})

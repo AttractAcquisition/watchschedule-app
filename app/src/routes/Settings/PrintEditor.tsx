@@ -13,6 +13,7 @@ import { defaultPrintMonth, monthBounds, monthsWithRota } from '../Dashboard/pri
 const field = 'mt-ws-1 block w-full rounded-ws-sm border border-ws-line bg-ws-steel-2 px-ws-3 py-ws-2 text-ws-sm text-ws-text'
 const toggles = [
   ['showTitle', 'Title'], ['showHeading', 'Heading'], ['showDates', 'Dates'],
+  ['showLaneNames', 'Lane names in calendar header'],
   ['shading', 'Shade weekends and special days'],
   ['legend', 'Show legend'], ['timestamp', 'Show generation time'],
 ] as const
