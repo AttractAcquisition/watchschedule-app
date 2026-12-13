@@ -3,6 +3,7 @@ import { rotaContext, loadRotaInputs, loadGlobalBase, validISODate } from '../_s
 import { generationEnd, generationWindow, planGlobal, validateLanes } from '../_shared/rota_v2.ts'
 import { auditRota } from '../_shared/rota_audit.ts'
 import { isoWeekday } from '../_shared/fairness_engine.ts'
+import { replacementToken } from '../_shared/forward_watch.ts'
 import { checkPins, enginePins, pinsNeedingConsent } from '../_shared/watch_pins.ts'
 
 Deno.serve(async req => {
@@ -44,6 +45,22 @@ Deno.serve(async req => {
     if (body.preview_pins) return json(req, { preview: true, start_date: start, end_date: end, pins })
     // Consent and refusal are answers, not transport failures.
     if (pinsNeedingConsent(pins).length) return json(req, { requires_pin_consent: true, pins })
+
+    if (base.overlaps.length) {
+      const token = await replacementToken(vesselId, revision, start, end, base.overlaps)
+      if (body.replace_manual !== token) {
+        return json(req, {
+          requires_manual_consent: true, token, start_date: start, end_date: end,
+          watches: base.overlaps.map(a => ({
+            date: a.watch_date,
+            lane: inputs.laneRows.find(l => l.id === a.lane_id)?.label ?? 'Watch',
+            name: inputs.crew.find(c => c.id === a.crew_id)?.full_name ?? 'Crew member',
+          })),
+        })
+      }
+    } else if (body.replace_manual) {
+      throw new Error('The schedule changed. Please review the generation window again.')
+    }
 
     const plan = planGlobal({ startDate: start, endDate, settings, crew: inputs.crew, lanes: inputs.lanes, base: base.ledger, leave: inputs.leave, charters: inputs.charters, pins: enginePins(pins), retained: base.retained, weekdayWeeks: base.weekdayWeeks, lastFriday: base.lastFriday, weekdayHistory: base.weekdayHistory, specialExtra: inputs.specialExtra })
     // docs/rota-audit.md — every engine rule is local, so nothing until now

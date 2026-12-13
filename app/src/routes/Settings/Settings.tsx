@@ -1,3 +1,4 @@
+import { useGenerateSchedule } from '../Dashboard/useGenerateSchedule'
 // /settings — the captain's control surface (frontend.md §4.6). Three sections:
 // crew management, watch settings (the SAME shared WatchSettingsForm mounted in
 // onboarding Step 2 — built once in Phase 5), and account/subscription. Renders
@@ -48,6 +49,7 @@ export default function Settings() {
   const vesselId = profile?.vessel_id ?? undefined
   const [savedSettings, setSavedSettings] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
+  const { generate, confirmation } = useGenerateSchedule()
   const [error, setError] = useState<string | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
@@ -89,8 +91,8 @@ export default function Settings() {
   async function regenerate() {
     setRegenerating(true); setError(null)
     try {
-      const { data, error } = await supabase.functions.invoke<{ requires_pin_consent?: boolean }>('generate-schedule', { body: { regenerate: true } })
-      if (error) throw error
+      const data = await generate(true)
+      if (!data) { setRegenerating(false); return }
       // docs/fixed-watches.md — a pin still awaiting consent refuses the run.
       if (data?.requires_pin_consent) {
         setError('A fixed watch still needs your consent — see Watch configuration → Advanced.')
@@ -108,6 +110,7 @@ export default function Settings() {
 
   return (
     <div>
+      {confirmation}
       <div>
         <p className="ws-eyebrow">— Settings</p>
         <h1 className="mt-ws-1 font-display text-ws-xl tracking-ws-tight text-ws-offwhite">Settings</h1>

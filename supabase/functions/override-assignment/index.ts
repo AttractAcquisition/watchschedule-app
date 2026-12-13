@@ -10,8 +10,9 @@
 // fairness tables are written only here, via the service-role RPC; the fairness
 // numbers are the ordinary replay (rota_data + rota_v2), not a second formula.
 import { handlePreflight, json } from '../_shared/cors.ts'
-import { rotaContext, loadRotaInputs, loadGlobalBase, validISODate, visibleVersions } from '../_shared/rota_data.ts'
+import { rotaContext, loadRotaInputs, loadGlobalBase, validISODate, visibleVersions, readAll } from '../_shared/rota_data.ts'
 import { canonicalHistory, globalScores, versionOwner, type HistoricalAssignment, type RotaLane, type ScheduleVersion } from '../_shared/rota_v2.ts'
+import { manualDay } from '../_shared/forward_watch.ts'
 import { isoWeekday } from '../_shared/fairness_engine.ts'
 import { blockFor, checkOverride, resolveVersionLane, FAR_FUTURE, type OverrideCrew, type Violation } from '../_shared/manual_override.ts'
 import type { WeekendStructure } from '../_shared/schedule_engine.ts'
@@ -24,6 +25,7 @@ const addDays = (date: string, n: number) => {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface Snapshot {
+  manual_forward?: boolean
   lanes?: RotaLane[]
   scheduled_dates?: string[]
   weekend_structure?: WeekendStructure
@@ -35,7 +37,7 @@ Deno.serve(async req => {
   try {
     const { admin, vesselId, revision } = await rotaContext(req)
     const body = await req.json().catch(() => ({})) as {
-      watch_date?: string; lane_id?: string; crew_id?: string | null; acknowledge?: string[]; apply?: boolean
+      watch_date?: string; lane_id?: string; crew_id?: string | null; acknowledge?: string[]; apply?: boolean; forward?: boolean; revision?: number
     }
     const watchDate = body.watch_date ?? ''
     const laneId = body.lane_id ?? ''
@@ -45,22 +47,37 @@ Deno.serve(async req => {
     // one (docs/manual-override.md, 24 Nov 2026). A superseded schedule still
     // covering last week is still the rota the crew worked, and correcting it
     // must be possible. Same per-date winner rule as the fairness replay.
-    const [{ data: scheduleRowsAll, error: se }, { data: settings, error: we }] = await Promise.all([
-      admin.from('schedules').select('id,start_date,end_date,generated_at,rota_snapshot,is_current').eq('vessel_id', vesselId),
+    const [scheduleRowsAll, { data: settings, error: we }] = await Promise.all([
+      readAll(admin, 'schedules', vesselId),
       admin.from('watch_settings').select('weekend_structure').eq('vessel_id', vesselId).maybeSingle(),
     ])
-    if (se) throw se
     if (we) throw we
     // Same rule as the import: a hidden generation owns nothing.
     const allVersions = await visibleVersions(admin, vesselId,
       (scheduleRowsAll ?? []) as (ScheduleVersion & { rota_snapshot: unknown; is_current: boolean })[])
     if (!allVersions.length) throw new Error('Generate a schedule before changing it.')
     const ownerId = versionOwner(allVersions)(watchDate)
-    const schedule = allVersions.find(v => v.id === ownerId)
-    if (!schedule) throw new Error('No watch schedule covers that day yet. Use "Upload past watches" to record it.')
-
+    const owner = allVersions.find(v => v.id === ownerId)
+    const today = new Date().toISOString().slice(0, 10)
+    if (body.forward && (watchDate < today || watchDate === FAR_FUTURE)) throw new Error('Use the past watch form for this date.')
+    if (!owner && !body.forward) throw new Error('This date has changed. Reopen the calendar.')
+    if (body.revision !== undefined && body.revision !== revision) throw new Error('The schedule changed. Reopen this day before saving.')
     const inputs = await loadRotaInputs(admin, vesselId)
-    const snapshot = (schedule.rota_snapshot ?? {}) as Snapshot
+    const original = (owner?.rota_snapshot ?? {}) as Snapshot
+    // A generation may span weekends it never scheduled. A new one-day
+    // version can cover that hole, but never replace a populated day.
+    const rows = body.forward && owner ? await admin.from('watch_assignments')
+      .select('schedule_id,lane_id,crew_id,watch_date').eq('schedule_id', owner.id).eq('watch_date', watchDate) : null
+    if (rows?.error) throw rows.error
+    const occupied = !!rows?.data?.length || original.scheduled_dates?.includes(watchDate)
+    if (body.forward && occupied) throw new Error('That day is already scheduled. Refresh and reopen the watch.')
+    const standalone = !!body.forward || !!original.manual_forward
+    if (standalone && ('crew_id' in body || body.apply) && body.revision !== revision)
+      throw new Error('Reopen this day to check the latest schedule.')
+    const schedule = body.forward
+      ? { id: crypto.randomUUID(), start_date: watchDate, end_date: watchDate }
+      : owner!
+    const snapshot: Snapshot = body.forward ? { lanes: inputs.lanes, scheduled_dates: [watchDate], weekend_structure: 'per_day' } : original
     // The browser names a lane from the calendar's CURRENT rows. A schedule
     // generated before a lane reconfiguration carries different lane ids
     // (`save_watch_configuration` mints a new uuid when a lane is added), so
@@ -72,7 +89,7 @@ Deno.serve(async req => {
     // Everything downstream writes against the lane as THAT schedule knows it.
     const targetLaneId = lane.id
 
-    const { data: scheduleRows, error: ae } = await admin.from('watch_assignments')
+    const { data: scheduleRows, error: ae } = body.forward ? { data: [], error: null } : await admin.from('watch_assignments')
       .select('schedule_id,lane_id,crew_id,watch_date').eq('schedule_id', schedule.id)
     if (ae) throw ae
     const dated = new Set<string>(snapshot.scheduled_dates ?? scheduleRows.map(r => r.watch_date as string))
@@ -113,10 +130,10 @@ Deno.serve(async req => {
     const current = scheduleRows.find(r => r.lane_id === targetLaneId && r.watch_date === days[0])?.crew_id as string | undefined
     const check = (crew: OverrideCrew) => checkOverride({
       crew, days, laneDepartments: lane.departments, laneLabel: lane.label, structure,
-      leave: inputs.leave, scheduled, stood,
+      leave: inputs.leave, scheduled: d => scheduled(d) || canonical.some(a => a.watch_date === d), stood,
     })
     const context = {
-      schedule_id: schedule.id, lane_id: targetLaneId, lane_label: lane.label, lane_departments: lane.departments,
+      revision, schedule_id: schedule.id, lane_id: targetLaneId, lane_label: lane.label, lane_departments: lane.departments,
       days, current_crew_id: current ?? null,
     }
 
@@ -161,6 +178,30 @@ Deno.serve(async req => {
           day_type: isoWeekday(d) >= 6 ? 'weekend' as const : 'weekday' as const, is_friday: isoWeekday(d) === 5,
         }))
       : []
+    if (standalone) {
+      const day = manualDay(watchDate, [
+        ...scheduleRows.filter(r => r.lane_id !== targetLaneId), ...assignments,
+      ], versionLanes, inputs.crew, inputs.leave)
+      // The import RPC already writes non-current versions and fairness in one
+      // revision-checked transaction. The past-only CSV endpoint stays closed
+      // to future input. A synthetic id is used exclusively for this replay.
+      const id = crypto.randomUUID()
+      const patched = await loadGlobalBase(admin, vesselId, FAR_FUTURE, inputs, {
+        versions: versions => [...versions, { id, start_date: watchDate, end_date: watchDate,
+          generated_at: FAR_FUTURE, rota_snapshot: day.snapshot }],
+        assignments: rows => [...rows, ...day.assignments.map(a => ({ ...a, schedule_id: id }))],
+      })
+      const participants = new Set(inputs.crew.filter(c => c.eligible && c.department &&
+        inputs.lanes.some(l => l.departments.includes(c.department!))).map(c => c.id))
+      for (const a of day.assignments) participants.add(a.crew_id)
+      const scores = globalScores(patched.ledger, [...participants])
+      const { error } = await admin.rpc('import_watch_history', {
+        p_vessel: vesselId, p_revision: revision,
+        p_plan: { new_versions: [day], amendments: [], scores, history_estimated: patched.estimated },
+      })
+      if (error) throw error
+      return json(req, { ...context, applied: true, crew_id: crewId, fairness: scores })
+    }
     const patched = await loadGlobalBase(admin, vesselId, FAR_FUTURE, inputs, {
       assignments: rows => [
         ...rows.filter(r => !(r.schedule_id === schedule.id && replaced.has(`${r.lane_id}:${r.watch_date}`))),

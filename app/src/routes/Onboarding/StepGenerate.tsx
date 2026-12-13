@@ -1,3 +1,4 @@
+import { useGenerateSchedule } from '../Dashboard/useGenerateSchedule'
 // Onboarding Step 3 — Generate (frontend.md §4.4 Step 3).
 // Dual/Triple: an optional past-schedule uploader sits ABOVE the Generate button.
 // Uploading previous schedules calls seed-fairness, which seeds the persistent
@@ -34,6 +35,7 @@ export default function StepGenerate() {
   const offerHistoryImport = true
 
   const [generating, setGenerating] = useState(false)
+  const { generate, confirmation } = useGenerateSchedule()
   const [error, setError] = useState<string | null>(null)
   const [seeding, setSeeding] = useState(false)
   const [seedError, setSeedError] = useState<string | null>(null)
@@ -77,8 +79,8 @@ export default function StepGenerate() {
   async function onGenerate() {
     setError(null); setGenerating(true)
     try {
-      const { data, error } = await supabase.functions.invoke<{ schedule_id?: string; requires_pin_consent?: boolean }>('generate-schedule', { body: { regenerate: false } })
-      if (error) throw error
+      const data = await generate(false)
+      if (!data) { setGenerating(false); return }
       // docs/fixed-watches.md — a pin still awaiting consent refuses the run.
       if (data?.requires_pin_consent) {
         setError('A fixed watch still needs your consent — see Settings → Watch configuration → Advanced.')
@@ -98,6 +100,7 @@ export default function StepGenerate() {
 
   return (
     <div>
+      {confirmation}
       <p className="ws-eyebrow">— Step 3 · Generate</p>
       <h2 className="mt-ws-1 font-display text-ws-lg tracking-ws-tight text-ws-offwhite">Generate your watch schedule</h2>
       <p className="mt-ws-2 text-ws-sm text-ws-text-muted">

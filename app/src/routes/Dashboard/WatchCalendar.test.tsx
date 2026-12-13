@@ -122,3 +122,20 @@ describe('WatchCalendar full names and View as', () => {
     expect(screen.getByText('December 2026')).toBeInTheDocument()
   })
 })
+
+it('offers forward watches after December without enabling charter dates or changing past-day recording', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-28T12:00:00Z'))
+  try {
+    window.localStorage.clear()
+    const onEdit = vi.fn()
+    render(<WatchCalendar data={{ ...data, schedule: { ...data.schedule!, end_date: '2026-12-31' },
+      charters: [{ id: 'c', start_date: '2027-01-02', end_date: '2027-01-02', label: 'Paused' }] }} onEdit={onEdit} />)
+    fireEvent.click(screen.getByRole('button', { name: /Sun 27 Dec: unassigned/ }))
+    expect(onEdit).toHaveBeenLastCalledWith({ laneId: 'l', laneLabel: 'Lane 1', date: '2026-12-27' })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: /Fri 1 Jan: unassigned — add watch/ }))
+    expect(onEdit).toHaveBeenLastCalledWith({ laneId: 'l', laneLabel: 'Lane 1', date: '2027-01-01', forward: true })
+    expect(screen.queryByRole('button', { name: /Sat 2 Jan/ })).toBeNull()
+  } finally { vi.useRealTimers() }
+})

@@ -10,7 +10,7 @@
 // a new window was generated.
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
-import { resolveRota, type RotaRow, type RotaVersion } from '../../lib/canonicalRota'
+import { resolveRota, scheduleOwner, type RotaRow, type RotaVersion } from '../../lib/canonicalRota'
 import type { Database } from '../../types/db'
 import type { SpecialDay } from '../../lib/specialDays'
 
@@ -36,6 +36,7 @@ export interface DashboardData {
   assignments: Assignment[]
   /** Every date any surviving generation rostered — drives gap rendering. */
   scheduledDates: string[]
+  manualDates?: string[]
   ledger: LedgerRow[]
   crew: Crew[]
   lanes: Lane[] // active only, ordered
@@ -64,6 +65,19 @@ export const dashboardKey = (vesselId: string | undefined) => ['dashboard', vess
  * Page past PostgREST's row cap. A vessel accumulates one row per lane-day per
  * generation, so a season of history runs well beyond a single response.
  */
+// Single-day manual versions add up over time. Page them in a stable order.
+async function readVersions(vesselId: string) {
+  const rows: (RotaVersion & { is_current: boolean })[] = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.from('schedules')
+      .select('id,start_date,end_date,horizon_weeks,generated_at,engine_version,rota_snapshot,is_current')
+      .eq('vessel_id', vesselId).order('id').range(offset, offset + 999)
+    if (error) throw error
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < 1000) return { data: rows, error: null }
+  }
+}
+
 async function readAllAssignments(vesselId: string): Promise<RotaRow[]> {
   const rows: RotaRow[] = []
   for (let offset = 0; ; offset += 1000) {
@@ -86,7 +100,7 @@ export function useDashboardData(vesselId: string | undefined) {
     enabled: !!vesselId,
     queryFn: async (): Promise<DashboardData> => {
       const inputs = await Promise.all([
-        supabase.from('schedules').select('id,start_date,end_date,horizon_weeks,generated_at,engine_version,rota_snapshot,is_current').eq('vessel_id', vesselId!),
+        readVersions(vesselId!),
         supabase.from('crew_members').select('id,full_name,position,department,eligible,updated_at').eq('vessel_id', vesselId!).order('full_name'),
         // Retired lanes come back too, so a historical lane id still resolves.
         supabase.from('watch_lanes').select('id,kind,department,label,active,position').eq('vessel_id', vesselId!).order('position'),
@@ -121,11 +135,14 @@ export function useDashboardData(vesselId: string | undefined) {
       // calendar and the fairness scores can never disagree about a day.
       const resolved = resolveRota({ versions, rows, lanes: laneList })
 
+      const owner = scheduleOwner(versions)
+      const manualDates = versions.filter(v => (v.rota_snapshot as { manual_forward?: boolean } | null)?.manual_forward &&
+        owner(v.start_date) === v.id).map(v => v.start_date)
       const today = new Date().toISOString().slice(0, 10)
       return {
         schedule: (sched ?? null) as Schedule | null,
         assignments: resolved.assignments as Assignment[],
-        scheduledDates: resolved.scheduledDates,
+        scheduledDates: resolved.scheduledDates, manualDates,
         ledger: (ledger ?? []) as LedgerRow[],
         crew: crewList,
         lanes: laneList,

@@ -8,7 +8,7 @@
 // break, so there are no rules to consent to: it is a statement of fact, and
 // it goes through the same `import-watch-history` path as a CSV.
 //
-// Past days only. The generator owns what is still to come.
+// Past days only. Forward additions use AssignmentEditor.
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2, X } from 'lucide-react'

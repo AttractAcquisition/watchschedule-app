@@ -31,7 +31,8 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
   const charter = charterFor(data, ds)
   const a = byKey.get(`${laneId}:${ds}`)
   const crew = a ? data.crewById.get(a.crew_id) : undefined
-  const isGap = !charter && !a && scheduled.has(ds) // scheduled date, no assignment -> no_eligible_crew gap
+  const manualDate = data.manualDates?.includes(ds)
+  const isGap = !charter && !a && !manualDate && scheduled.has(ds) // scheduled date, no assignment -> no_eligible_crew gap
   const friday = isFriday(date)
   // Special days (docs/special-days.md) are shaded like weekends and named on hover.
   const special = specialDayOn(data.specialDays, ds)
@@ -43,9 +44,10 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
   // A PAST day no generation reaches is still clickable, to record who stood
   // it (docs/history-import.md). Nothing was planned, so there is nothing to
   // amend — it goes through the import path instead of the override's rules.
-  // Future days stay untouchable: the generator owns what is still to come.
+  // Today and future dates are single-day additions via the override rules.
   const recordable = !planned && ds < todayISO
-  const editable = !!onEdit && !charter && (planned || recordable)
+  const forward = (!planned || manualDate) && ds >= todayISO && !a
+  const editable = !!onEdit && !charter
 
   const base = [
     dense ? 'min-h-5 px-0 py-px text-center sm:px-1' : compact ? 'min-h-[1.5rem] px-0 py-ws-1 text-center sm:px-ws-1' : 'min-h-[2.75rem] px-ws-2 py-ws-2',
@@ -64,6 +66,7 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
   const title = (charter ? `${charter.label ? charter.label + ' — ' : ''}Charter · resumes ${resumes}`
     : crew ? `${crew.full_name} · ${crew.position}${manual}${editable ? (historical ? ' — click to correct this past watch' : ' — click to change') : ''}`
     : isGap ? `No eligible crew — gap${editable ? ' — click to fill' : ''}`
+    : forward && editable ? 'Add a watch for this day without regenerating'
     : recordable && !!onEdit ? 'No schedule covers this day — click to record who stood it' : '') + (charter ? '' : specialNote)
   const content = (
     <>
@@ -83,6 +86,8 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
             </>
           ) : <span className="break-words">{crew.full_name}</span>}
         </span>
+      ) : forward && editable ? (
+        <span className="text-ws-gold" aria-hidden>+</span>
       ) : isGap ? (
         <span className="font-mono text-ws-xs text-ws-alert" aria-label="gap, no eligible crew">⚠</span>
       ) : (
@@ -97,8 +102,8 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
       type="button"
       className={base}
       title={title}
-      aria-label={`${lane.label}, ${format(date, 'EEE d MMM')}: ${crew ? crew.full_name : 'unassigned'} — change`}
-      onClick={() => onEdit!({ laneId, laneLabel: lane.label, date: ds })}
+      aria-label={`${lane.label}, ${format(date, 'EEE d MMM')}: ${crew ? crew.full_name : 'unassigned'} — ${forward ? 'add watch' : 'change'}`}
+      onClick={() => onEdit!({ laneId, laneLabel: lane.label, date: ds, ...(forward && !planned ? { forward: true } : {}) })}
     >
       {content}
     </button>
@@ -192,7 +197,8 @@ export function WatchCalendar({
     )
   }
 
-  const today = fmt(new Date())
+  // Same day boundary as the generation and import endpoints.
+  const today = new Date().toISOString().slice(0, 10)
   // A schedule that has not STARTED is planned, not broken (schedule.md §5.1,
   // frontend.md §4.5), so only an expired one raises a notice.
   const expired = today > data.schedule.end_date
@@ -370,7 +376,7 @@ function Legend({ compact = false, editable = false }: { compact?: boolean; edit
       <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-alert">⚠</span> Gap — no eligible crew</span>
       <span className="flex items-center gap-ws-2"><span className="font-mono italic text-ws-text-muted">Paused</span> Charter (rotation resumes after)</span>
       <span className="flex items-center gap-ws-2"><span className="font-mono text-ws-seagreen">🌙</span> Leave starts — hover for who and until when (standing preserved)</span>
-      {editable && <span className="flex items-center gap-ws-2"><span className="inline-block h-3 w-3 rounded-ws-sm bg-ws-steel-2 ring-1 ring-inset ring-ws-gold-dim" /> Changed by hand — click any day to reassign, or a past day to record who stood it</span>}
+      {editable && <span className="flex items-center gap-ws-2"><span className="inline-block h-3 w-3 rounded-ws-sm bg-ws-steel-2 ring-1 ring-inset ring-ws-gold-dim" /> Changed by hand · Select + to add a watch, a name to reassign, or a past day to record it</span>}
     </div>
   )
 }

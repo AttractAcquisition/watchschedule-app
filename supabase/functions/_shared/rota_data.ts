@@ -3,6 +3,7 @@ import { isoWeekday, type Ledger } from './fairness_engine.ts'
 import { makeAvailability, type Crew, type LeaveRange } from './schedule_engine.ts'
 import { seedHistory, isoWeekKey, type SeedRecord, canonicalHistory, replayGlobal, type HistoricalAssignment, type HistoricalOpportunity, type Opportunity, type RotaLane, type ScheduleVersion } from './rota_v2.ts'
 import type { WatchPin } from './watch_pins.ts'
+import { manualOverlaps } from './forward_watch.ts'
 import { specialExtraFn } from './special_days.ts'
 
 export async function rotaContext(req: Request) {
@@ -191,7 +192,13 @@ export async function loadGlobalBase(admin: Admin, vesselId: string, before: str
   const weekdayHistory = [...new Set([...imported.assignments, ...past.assignments]
     .filter(a => a.watch_date >= varietyFrom && a.watch_date < before && isoWeekday(a.watch_date) <= 4)
     .map(a => a.crew_id + ':' + a.watch_date))].sort()
-  return { ledger, estimated, legacySnapshots, stoodBefore, retained, weekdayWeeks: [...weekdayWeeks].sort(), lastFriday, weekdayHistory }
+  // A fairness reset does not remove visible assignments. Only a calendar
+  // clear or a newer owner may suppress the replacement warning.
+  const overlaps = windowEnd ? manualOverlaps(
+    (scheduleRows as ScheduleVersion[]).filter(s => !clearedAt || s.generated_at > clearedAt),
+    assignmentRows as HistoricalAssignment[], before, windowEnd,
+  ) : []
+  return { overlaps, ledger, estimated, legacySnapshots, stoodBefore, retained, weekdayWeeks: [...weekdayWeeks].sort(), lastFriday, weekdayHistory }
 }
 
 /**

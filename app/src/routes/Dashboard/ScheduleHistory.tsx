@@ -50,7 +50,8 @@ export function ScheduleHistoryButton({ data, onRestored }: { data: DashboardDat
     queryFn: async () => {
       const { data, error } = await supabase.from('schedules').select('id,generated_at,start_date,end_date,is_current,horizon_weeks,rota_snapshot').eq('vessel_id', vesselId!)
       if (error) throw error
-      return data as HistSchedule[]
+      // Single manual days are calendar entries, not restorable generations.
+      return (data as HistSchedule[]).filter(s => !(s.rota_snapshot as { manual_forward?: boolean } | null)?.manual_forward)
     },
   })
   // all lanes (incl. retired) so a historical schedule's lane labels resolve

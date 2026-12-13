@@ -15,6 +15,7 @@ interface Violation { code: string; severity: 'rule' | 'caution'; message: strin
 interface Blocker { code: string; message: string }
 interface Option { crew_id: string; full_name: string; in_lane: boolean; violations: Violation[]; blockers: Blocker[] }
 interface OverrideResponse {
+  revision?: number
   days?: string[]
   current_crew_id?: string | null
   options?: Option[]
@@ -26,7 +27,7 @@ interface OverrideResponse {
   error?: string
 }
 
-export interface EditorTarget { laneId: string; laneLabel: string; date: string }
+export interface EditorTarget { laneId: string; laneLabel: string; date: string; forward?: boolean }
 
 const CLEAR = 'none'
 const dayLabel = (d: string) => format(parseISO(d), 'EEE d MMM')
@@ -51,6 +52,7 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
   onApplied?: () => void
 }) {
   const queryClient = useQueryClient()
+  const [revision, setRevision] = useState<number>()
   const [options, setOptions] = useState<Option[] | null>(null)
   const [days, setDays] = useState<string[]>([target.date])
   const [currentCrewId, setCurrentCrewId] = useState<string | null>(null)
@@ -61,16 +63,17 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
 
   useEffect(() => {
     let live = true
-    callOverride({ watch_date: target.date, lane_id: target.laneId })
+    callOverride({ watch_date: target.date, lane_id: target.laneId, forward: target.forward })
       .then((res) => {
         if (!live) return
+        setRevision(res.revision)
         setOptions(res.options ?? [])
         setDays(res.days?.length ? res.days : [target.date])
         setCurrentCrewId(res.current_crew_id ?? null)
       })
       .catch((err: Error) => live && setError(err.message))
     return () => { live = false }
-  }, [target.date, target.laneId])
+  }, [target.date, target.laneId, target.forward])
 
   const option = options?.find((o) => o.crew_id === selected) ?? null
   const violations = useMemo(() => (selected === CLEAR ? [] : option?.violations ?? []), [option, selected])
@@ -83,6 +86,7 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
     try {
       const res = await callOverride({
         watch_date: target.date, lane_id: target.laneId,
+        revision, forward: target.forward,
         crew_id: selected === CLEAR ? null : selected,
         acknowledge: [...consented],
       })
@@ -95,6 +99,7 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
         setError('The rota moved under this change — please confirm what it breaks again.')
         return
       }
+      if (!res.applied) throw new Error('This watch was not saved. Please try again.')
       await queryClient.invalidateQueries({ queryKey: dashboardKey(vesselId) })
       // The server recomputed fairness in the same transaction as the change
       // (docs/manual-override.md) — tell the captain it moved.
@@ -115,10 +120,10 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
       <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-ws-lg border border-ws-line bg-ws-steel-2 shadow-ws-lg">
         <div className="flex items-start justify-between gap-ws-3 border-b border-ws-line p-ws-5 pb-ws-4">
           <div>
-            <p className="ws-eyebrow">— Change watch</p>
+            <p className="ws-eyebrow">— {target.forward ? 'Add a watch' : 'Change watch'}</p>
             <h3 id="assignment-editor-title" className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">{target.laneLabel} · {span}</h3>
             <p className="mt-ws-1 text-ws-sm text-ws-text-muted">
-              {currentName ? <>On watch: <span className="font-mono text-ws-text">{currentName}</span></> : 'Nobody is on watch.'}
+              {currentName ? <>On watch: <span className="font-mono text-ws-text">{currentName}</span></> : target.forward ? 'Only this lane and date will change.' : 'Nobody is on watch.'}
               {days.length > 1 && ' — this weekend block moves together.'}
             </p>
           </div>
@@ -218,7 +223,7 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
         </div>
 
         <div className="flex items-center justify-between gap-ws-3 border-t border-ws-line p-ws-5 pt-ws-4">
-          <p className="text-ws-xs text-ws-text-faint">Fairness updates now. Regenerating replaces manual changes.</p>
+          <p className="text-ws-xs text-ws-text-faint">Fairness updates immediately. You’ll be asked before regeneration replaces manual watches.</p>
           <div className="flex shrink-0 gap-ws-3">
             <button type="button" onClick={onClose} className="rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm text-ws-text transition-all hover:bg-ws-steel-3">Cancel</button>
             <button
@@ -228,7 +233,7 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
               className="flex items-center gap-ws-2 rounded-ws-sm bg-ws-gold px-ws-4 py-ws-2 text-ws-sm font-semibold text-ws-text-on-gold transition-all hover:bg-ws-gold-bright disabled:bg-ws-steel-3 disabled:text-ws-text-faint"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              {saving ? 'Applying…' : 'Apply change'}
+              {saving ? 'Applying…' : target.forward ? 'Add watch' : 'Apply change'}
             </button>
           </div>
         </div>

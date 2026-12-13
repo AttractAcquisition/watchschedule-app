@@ -157,7 +157,7 @@ export default function Dashboard() {
       {/* A day a generation planned is CHANGED, with the engine's rules and
           consent gates. A past day nothing covers is RECORDED — there is no
           plan to break, so it goes through the import path instead. */}
-      {editing && (data.scheduledDates.includes(editing.date) ? (
+      {editing && (editing.forward || data.scheduledDates.includes(editing.date) ? (
         <AssignmentEditor
           data={data}
           target={editing}

@@ -1,3 +1,4 @@
+import { useGenerateSchedule } from '../Dashboard/useGenerateSchedule'
 // RegenerateButton — calls the proven generate-schedule (regenerate=true) from
 // the dashboard. Confirms first if a schedule already exists ("Regenerate from
 // today forward?"). Calm generating state (branding.md §8). On success the
@@ -23,6 +24,7 @@ const shortFmt = (d: string) => format(parseISO(d), 'EEE d MMM')
 export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string | undefined; hasSchedule: boolean }) {
   const [confirming, setConfirming] = useState(false)
   const [generating, setGenerating] = useState(false)
+  const { generate, confirmation } = useGenerateSchedule()
   const [error, setError] = useState<string | null>(null)
   // The window is the most consequential choice in a regeneration, so it is
   // chosen HERE rather than in Settings (docs/regenerate-window.md). Seeded
@@ -79,8 +81,8 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
         if (windowError) throw windowError
         await queryClient.invalidateQueries({ queryKey: ['watch_settings_tier', vesselId] })
       }
-      const { data, error } = await supabase.functions.invoke<{ requires_pin_consent?: boolean }>('generate-schedule', { body: { regenerate: true } })
-      if (error) throw error
+      const data = await generate(true)
+      if (!data) { setGenerating(false); return }
       if (data?.requires_pin_consent) {
         setError('A fixed watch still needs your consent — see Settings → Watch configuration → Advanced.')
         return
@@ -95,6 +97,7 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
 
   return (
     <>
+      {confirmation}
       <div className="flex flex-col items-end gap-ws-1">
         <button
           type="button"
