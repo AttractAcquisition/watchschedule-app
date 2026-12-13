@@ -1,3 +1,4 @@
+import { defaults, readLayout } from './printLayout'
 import { describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { SchedulePrintDoc, FairnessPrintDoc, monthsBetween } from './PrintDocuments'
@@ -73,4 +74,68 @@ describe('print formats', () => {
     const normal = [...container.querySelectorAll('tr')].find((r) => r.textContent?.includes('Thu 3 Dec'))!
     expect(normal.className).not.toMatch(/bg-ws-print-weekend/)
   })
+})
+
+it('keeps the centered brand when hiding optional details in each schedule format', () => {
+  const layout = { ...defaults, title: 'Night duty', timestamp: false, legend: false, paper: 'Letter' as const, orientation: 'portrait' as const }
+  for (const format of ['list', 'crew', 'calendar'] as const) {
+    const { container, unmount } = render(<SchedulePrintDoc layout={layout} format={format} data={data} vesselName="Test" period={december} />)
+    expect(container.querySelector('style')).toHaveTextContent('size: Letter portrait')
+    expect(container.querySelector('header')).toHaveTextContent('Night duty')
+    expect(container.querySelector('footer')).toHaveTextContent('watchschedule.com')
+    expect(container).not.toHaveTextContent(/generated|Friday \(weighted\)/)
+    unmount()
+  }
+})
+
+it('rejects invalid print preferences before interpolating CSS', () => {
+  expect(readLayout({ print_layout: { ...defaults, paper: 'A4; } body { display:none' } })).toEqual(defaults)
+})
+
+it('keeps the previous centered heading preference when upgrading saved layouts', () => {
+  const saved = readLayout({ print_layout: {
+    title: 'Duty', centered: true, paper: 'Letter', orientation: 'auto', format: 'crew',
+    density: 'large', shading: true, timestamp: true, legend: false,
+  } })
+  expect(saved).toMatchObject({ alignment: 'center', format: 'crew', title: 'Duty', logoId: null, showDates: true })
+})
+
+it.each(['left', 'center', 'right'] as const)('renders a %s logo and independent header text on each monthly page', logoPosition => {
+  const layout = { ...defaults, logoPosition, heading: 'Bridge watch', note: 'Handover at 08:00', showTitle: false }
+  const { container } = render(<SchedulePrintDoc layout={layout} logo="test.png" format="calendar"
+    vesselName="Original" data={data} period={{ start: december.start, end: '2027-01-10' }} />)
+  expect(screen.getAllByAltText('Vessel logo')).toHaveLength(2)
+  expect(screen.getAllByText('Bridge watch')).toHaveLength(2)
+  expect(screen.getAllByText('Handover at 08:00')).toHaveLength(2)
+  expect(screen.getByText('January 2027')).toBeInTheDocument()
+  expect(container.querySelector('header')).toHaveAttribute('data-position', logoPosition)
+  expect(container).not.toHaveTextContent('Original')
+  expect(container.querySelector('footer')).toHaveTextContent('watchschedule.com')
+})
+
+it('toggles calendar lane names independently of the month and daily labels', () => {
+  const lanes = [{ ...data.lanes[0], label: 'Deck' }, { ...data.lanes[0], id: 'engine', label: 'Engine' }]
+  const doc = (showLaneNames: boolean, showDates: boolean) => (
+    <SchedulePrintDoc data={{ ...data, lanes }} vesselName="Vessel" period={december} format="calendar"
+      layout={{ ...defaults, showLaneNames, showDates }} />
+  )
+  const { container, rerender } = render(doc(false, true))
+  expect(container.querySelector('header')).not.toHaveTextContent('Deck · Engine')
+  expect(container.querySelector('header')).toHaveTextContent('December 2026')
+  expect(screen.getAllByText('Deck').length).toBeGreaterThan(0)
+  rerender(doc(true, false))
+  expect(container.querySelector('header')).toHaveTextContent('Deck · Engine')
+  expect(container.querySelector('header')).not.toHaveTextContent('December 2026')
+})
+
+it('fills the calendar page by default and uses the selected format’s own row height in manual mode', () => {
+  const { container, rerender } = render(<SchedulePrintDoc data={data} vesselName="Test" format="calendar" period={december} />)
+  const sheet = container.querySelector<HTMLElement>('.ws-sheet')!
+  expect(sheet.dataset.fit).toBe('true')
+  const layout = readLayout({ print_layout: { ...defaults, fitCalendar: false, rowHeight: { calendar: 31, list: 12, crew: 8 } } })
+  for (const format of ['calendar', 'list', 'crew'] as const) {
+    rerender(<SchedulePrintDoc data={data} vesselName="Test" format={format} period={december} layout={layout} />)
+    expect(sheet.dataset.fit).toBe('false')
+    expect(sheet.style.getPropertyValue('--row-height')).toBe(layout.rowHeight[format] + 'mm')
+  }
 })

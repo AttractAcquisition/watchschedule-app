@@ -19,7 +19,12 @@ export function usePrintWhenSet(target: PrintTarget, clear: () => void) {
     if (!target) return
     const onAfter = () => clear()
     window.addEventListener('afterprint', onAfter)
-    const raf = requestAnimationFrame(() => requestAnimationFrame(() => window.print()))
-    return () => { window.removeEventListener('afterprint', onAfter); cancelAnimationFrame(raf) }
+    let cancelled = false
+    const raf = requestAnimationFrame(async () => {
+      const images = Array.from(document.querySelectorAll<HTMLImageElement>('.ws-print-layer img'))
+      await Promise.allSettled(images.map(image => image.decode()))
+      if (!cancelled) requestAnimationFrame(() => { if (!cancelled) window.print() })
+    })
+    return () => { cancelled = true; window.removeEventListener('afterprint', onAfter); cancelAnimationFrame(raf) }
   }, [target, clear])
 }

@@ -18,7 +18,7 @@ import type { PrintFormat } from './PrintDocuments'
 // 30 Nov 2026 (docs/print-and-export.md §2): the format is chosen here too —
 // "How do I print as a calendar and not a list?" Calendar is the default.
 export const PRINT_FORMATS: { value: PrintFormat; label: string; hint: string }[] = [
-  { value: 'calendar', label: 'Calendar', hint: 'A month grid per page, landscape' },
+  { value: 'calendar', label: 'Calendar', hint: 'A monthly grid with full names' },
   { value: 'list', label: 'List', hint: 'One row per day' },
   { value: 'crew', label: 'By crew', hint: 'Each crew member\'s own watches' },
 ]
@@ -27,7 +27,9 @@ const MAX_RANGE_DAYS = 92
 const todayISO = () => new Date().toISOString().slice(0, 10)
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMMM yyyy')
 
-export function PrintScheduleDialog({ data, onPrint }: {
+export function PrintScheduleDialog({ data, onPrint, loadingLogo, defaultFormat = 'calendar' }: {
+  loadingLogo?: boolean
+  defaultFormat?: PrintFormat
   data: DashboardData
   onPrint: (request: { start: string; end: string; format: PrintFormat }) => void
 }) {
@@ -37,7 +39,7 @@ export function PrintScheduleDialog({ data, onPrint }: {
     [data.scheduledDates, data.assignments],
   )
   const [month, setMonth] = useState(() => defaultPrintMonth(months, todayISO()))
-  const [printFormat, setPrintFormat] = useState<PrintFormat>('calendar')
+  const [printFormat, setPrintFormat] = useState<PrintFormat>(defaultFormat)
   const [spanMode, setSpanMode] = useState<'month' | 'range'>('month')
   const [range, setRange] = useState(() => monthBounds(defaultPrintMonth(months, todayISO())))
 
@@ -58,8 +60,8 @@ export function PrintScheduleDialog({ data, onPrint }: {
     <>
       <button
         type="button"
-        onClick={() => { setMonth(defaultPrintMonth(months, todayISO())); setOpen(true) }}
-        disabled={!months.length}
+        onClick={() => { setMonth(defaultPrintMonth(months, todayISO())); setPrintFormat(defaultFormat); setOpen(true) }}
+        disabled={!months.length || loadingLogo}
         title={months.length ? 'Choose a month, then print or save as PDF' : 'Nothing rostered to print yet'}
         className="flex min-h-[40px] w-full items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-all hover:border-ws-gold hover:bg-ws-steel-3 disabled:opacity-50"
       >

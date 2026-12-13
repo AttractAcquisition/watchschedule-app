@@ -3,6 +3,8 @@
 // Authored LIGHT and on-brand from the --ws-print-* tokens: white paper, navy
 // ink, gold accent — NOT the dark screen UI. Read-only over the data the
 // dashboard already holds (assignments / fairness_ledger); recomputes nothing.
+import { createContext, useContext } from 'react'
+import { defaults, pageOrientation, paperSize, type PrintLayout } from './printLayout'
 import { addDays, addMonths, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from 'date-fns'
 import { dateRangeLabel } from './whatsappExport'
 import type { DashboardData, Lane } from './useDashboardData'
@@ -14,24 +16,39 @@ import { crewRows } from './rotaViews'
 import { specialDayOn } from '../../lib/specialDays'
 const laneTitle = (l: Lane) => l.label
 
-function PrintHeader({ vesselName, eyebrow, range }: { vesselName: string; eyebrow: string; range?: string; tier?: string }) {
+const Layout = createContext<PrintLayout & { logo?: string }>(defaults)
+
+function PrintHeader({ vesselName, eyebrow, range, month }: {
+  vesselName: string; eyebrow: string; range?: string; month?: string; tier?: string
+}) {
+  const layout = useContext(Layout)
+  const title = layout.showTitle ? layout.title || eyebrow : ''
+  const caption = [title, layout.showDates && month].filter(Boolean).join(' · ')
+  const detail = (month ? layout.showLaneNames : layout.showDates) ? range : undefined
+  const hasText = caption || layout.showHeading || detail || layout.note
+  if (!hasText && !layout.logo) return null
   return (
-    <header className="mb-ws-5 flex items-end justify-between border-b border-ws-print-line pb-ws-3">
-      <div>
-        <p className="font-mono text-ws-xs uppercase tracking-ws-wide text-ws-print-gold">{eyebrow}</p>
-        <h1 className="mt-ws-1 font-display text-ws-xl tracking-ws-tight text-ws-print-ink">{vesselName}</h1>
-        {range && <p className="mt-ws-1 font-mono text-ws-sm text-ws-print-muted">{range}</p>}
-      </div>
+    <header className="ws-print-heading mb-ws-5 border-b border-ws-print-line pb-ws-3"
+      data-position={layout.logo && layout.logoPosition} data-align={layout.alignment}
+      style={{ '--logo-height': layout.logoSize + 'mm' } as React.CSSProperties}>
+      {layout.logo && <img src={layout.logo} alt="Vessel logo" />}
+      {hasText && <div style={{ textAlign: layout.alignment }}>
+        {caption && <p className="font-mono text-ws-xs uppercase tracking-ws-wide text-ws-print-gold">{caption}</p>}
+        {layout.showHeading && <h1 className="mt-ws-1 font-display text-ws-xl tracking-ws-tight text-ws-print-ink">{layout.heading || vesselName}</h1>}
+        {detail && <p className="mt-ws-1 font-mono text-ws-sm text-ws-print-muted">{detail}</p>}
+        {layout.note && <p className="mt-ws-1 text-ws-sm text-ws-print-ink">{layout.note}</p>}
+      </div>}
     </header>
   )
 }
 
 function PrintFooter() {
+  const layout = useContext(Layout)
   return (
     <footer className="mt-ws-5 grid grid-cols-3 items-end border-t border-ws-print-line pt-ws-2 font-mono text-ws-xs text-ws-print-muted">
-      <span>generated {format(new Date(), 'd MMM yyyy, HH:mm')}</span>
+      <span>{layout.timestamp && <>generated {format(new Date(), 'd MMM yyyy, HH:mm')}</>}</span>
       <span className="text-center leading-tight">
-        Made with<br />watchschedule.com
+        Made with<strong className="ml-1 font-ui text-ws-print-ink">watchschedule.com</strong>
       </span>
       <span />
     </footer>
@@ -43,7 +60,9 @@ const specialSet = (data: DashboardData) => ({ has: (date: string) => !!specialD
 
 export type PrintFormat = 'calendar' | 'list' | 'crew'
 
-export function SchedulePrintDoc({ data, vesselName, tier, period, format: printFormat = 'list' }: {
+type ScheduleProps = {
+  logo?: string
+  layout?: PrintLayout
   data: DashboardData
   vesselName: string
   tier?: string
@@ -55,7 +74,40 @@ export function SchedulePrintDoc({ data, vesselName, tier, period, format: print
   period?: { start: string; end: string }
   /** Calendar (a month grid per page, landscape), List (a row per day) or By crew. */
   format?: PrintFormat
-}) {
+}
+
+export function SchedulePrintDoc({ layout = defaults, logo, ...props }: ScheduleProps) {
+  // Margin boxes keep the credit outside flowing rows on every PDF page.
+  // Older engines retain the in-document footer.
+  const marginBoxes = typeof window !== 'undefined' && 'CSSMarginRule' in window
+  const stamp = layout.timestamp ? `generated ${format(new Date(), 'd MMM yyyy, HH:mm')}` : ''
+  const formatKey = props.format ?? 'list'
+  const orientation = pageOrientation(layout, formatKey)
+  const fit = formatKey === 'calendar' && layout.fitCalendar
+  const sheetStyle = {
+    '--row-height': layout.rowHeight[formatKey] + 'mm',
+    // Match the page margins and allow for print rounding.
+    '--grid-page': (paperSize(layout, formatKey).height - 30) + 'mm',
+  } as React.CSSProperties
+  return (
+    <Layout.Provider value={{ ...layout, logo }}>
+      <div className="ws-sheet" data-density={layout.density} style={sheetStyle} data-fit={fit} data-shading={layout.shading}>
+        <style>{`@media print { @page { size: ${layout.paper} ${orientation}; margin: 9mm 10mm 19mm;
+          ${marginBoxes ? `
+            @bottom-center { content: "Made with watchschedule.com"; font: 600 9pt sans-serif; }
+            @bottom-left { content: "${stamp}"; font: 8pt monospace; }
+          ` : ''}
+        }
+        ${marginBoxes ? '.ws-sheet footer { display: none; }' : ''}
+        }`}</style>
+        <ScheduleContent {...props} />
+        <PrintFooter />
+      </div>
+    </Layout.Provider>
+  )
+}
+
+function ScheduleContent({ data, vesselName, tier, period, format: printFormat = 'list' }: ScheduleProps) {
   if (printFormat === 'calendar' && period) return <CalendarPrintDoc data={data} vesselName={vesselName} tier={tier} period={period} />
   if (printFormat === 'crew' && period) return <CrewPrintDoc data={data} vesselName={vesselName} tier={tier} period={period} />
   const { schedule, assignments, lanes, crewById, charters } = data
@@ -104,11 +156,7 @@ export function SchedulePrintDoc({ data, vesselName, tier, period, format: print
           ))}
         </tbody>
       </table>}
-      {dates.length > 0 && <div className="mt-ws-3 flex flex-wrap gap-ws-4 font-mono text-ws-xs text-ws-print-muted">
-        <span><span className="font-semibold text-ws-print-gold">|</span> Friday (weighted)</span>
-        <span><span className="inline-block h-3 w-3 border border-ws-print-line bg-ws-print-weekend align-middle" /> Weekend / special day</span>
-      </div>}
-      <PrintFooter />
+      {dates.length > 0 && <PrintLegend />}
     </article>
   )
 }
@@ -181,8 +229,6 @@ function CalendarPrintDoc({ data, vesselName, tier, period }: { data: DashboardD
   const months = monthsBetween(period.start, period.end)
   return (
     <>
-      {/* A month grid needs the width: landscape for this print only. */}
-      <style>{'@media print { @page { size: A4 landscape; margin: 10mm; } }'}</style>
       {months.map((m, i) => {
         const first = parseISO(`${m}-01`)
         const gridStart = startOfWeek(startOfMonth(first), { weekStartsOn: 1 })
@@ -191,7 +237,7 @@ function CalendarPrintDoc({ data, vesselName, tier, period }: { data: DashboardD
         for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) days.push(format(d, 'yyyy-MM-dd'))
         return (
           <article key={m} className={`bg-ws-print-bg p-ws-4 font-ui text-ws-print-ink ${i < months.length - 1 ? 'break-after-page' : ''}`}>
-            <PrintHeader vesselName={vesselName} eyebrow={`Watch schedule · ${format(first, 'MMMM yyyy')}`} range={multi ? data.lanes.map((l) => l.label).join(' · ') : undefined} tier={tier} />
+            <PrintHeader vesselName={vesselName} eyebrow="Watch schedule" month={format(first, 'MMMM yyyy')} range={multi ? data.lanes.map((l) => l.label).join(' · ') : undefined} tier={tier} />
             <div className="grid grid-cols-7 border-l border-t border-ws-print-line text-ws-xs">
               {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
                 <div key={d} className="border-b border-r border-ws-print-line bg-ws-print-weekend px-ws-2 py-ws-1 font-mono uppercase tracking-ws-wide text-ws-print-muted">{d}</div>
@@ -203,7 +249,7 @@ function CalendarPrintDoc({ data, vesselName, tier, period }: { data: DashboardD
                 const wd = date.getDay()
                 const charter = data.charters.find((c) => c.start_date <= d && d <= c.end_date)
                 return (
-                  <div key={d} className={`min-h-[22mm] break-inside-avoid border-b border-r border-ws-print-line px-ws-1 py-ws-1 ${wd === 0 || wd === 6 || special.has(d) ? 'bg-ws-print-weekend' : ''} ${wd === 5 && inSpan ? 'border-l-2 border-l-ws-print-gold' : ''}`}>
+                  <div key={d} className={`ws-day break-inside-avoid border-b border-r border-ws-print-line px-ws-1 py-ws-1 ${wd === 0 || wd === 6 || special.has(d) ? 'bg-ws-print-weekend' : ''} ${wd === 5 && inSpan ? 'border-l-2 border-l-ws-print-gold' : ''}`}>
                     <div className="flex items-start justify-between gap-ws-1">
                       <span />
                       <span className={`font-mono ${inMonth ? 'text-ws-print-ink' : 'text-ws-print-line'}`}>{format(date, 'd')}</span>
@@ -225,7 +271,6 @@ function CalendarPrintDoc({ data, vesselName, tier, period }: { data: DashboardD
               })}
             </div>
             <PrintLegend />
-            <PrintFooter />
           </article>
         )
       })}
@@ -267,16 +312,17 @@ function CrewPrintDoc({ data, vesselName, tier, period }: { data: DashboardData;
         ))}
       </div>
       <PrintLegend />
-      <PrintFooter />
     </article>
   )
 }
 
 function PrintLegend() {
+  const layout = useContext(Layout)
+  if (!layout.legend) return null
   return (
     <div className="mt-ws-3 flex flex-wrap gap-ws-4 font-mono text-ws-xs text-ws-print-muted">
       <span><span className="font-semibold text-ws-print-gold">|</span> Friday (weighted)</span>
-      <span><span className="inline-block h-3 w-3 border border-ws-print-line bg-ws-print-weekend align-middle" /> Weekend / special day</span>
+      {layout.shading && <span><span className="inline-block h-3 w-3 border border-ws-print-line bg-ws-print-weekend align-middle" /> Weekend / special day</span>}
     </div>
   )
 }
