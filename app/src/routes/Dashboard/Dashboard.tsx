@@ -19,7 +19,7 @@ import { ImportHistoryButton } from './ImportHistoryButton'
 import { CopyWhatsAppButton } from './CopyWhatsAppButton'
 import { ScheduleHistoryButton } from './ScheduleHistory'
 import { ScheduleChat } from './ScheduleChat'
-import { readLayout } from './printLayout'
+import { usePrintLogo } from './printLogo'
 import { PrintScheduleDialog } from './PrintScheduleDialog'
 import { CalendarExportDialog } from './CalendarExportDialog'
 import { FairnessExportButtons } from './FairnessExportButtons'
@@ -28,8 +28,8 @@ import { SchedulePrintDoc, FairnessPrintDoc, type PrintFormat } from './PrintDoc
 import { Toast } from '../../components/ui/Toast'
 
 export default function Dashboard() {
-  const { profile, session } = useAuth()
-  const layout = readLayout(session?.user.user_metadata)
+  const { profile } = useAuth()
+  const { saved: layout, query: logo } = usePrintLogo()
   const vesselId = profile?.vessel_id ?? undefined
   const queryClient = useQueryClient()
   const tier = profile?.product_tier ?? undefined
@@ -124,7 +124,10 @@ export default function Dashboard() {
             <div role="menu" className="absolute right-0 top-full z-30 mt-ws-2 flex w-56 flex-col gap-ws-1 rounded-ws-md border border-ws-line bg-ws-steel-2 p-ws-2 shadow-ws-lg">
               <ScheduleHistoryButton data={data} onRestored={() => setFairnessToast(true)} />
               <CopyWhatsAppButton data={data} />
-              <PrintScheduleDialog defaultFormat={layout.format} data={data} onPrint={(request) => { setPrintPeriod(request); setPrintTarget('schedule') }} />
+              {layout.logoId && !logo.data && (
+                <p className="px-ws-4 py-ws-2 text-ws-xs text-ws-text-muted">{logo.isError ? 'Logo unavailable. Printing without it.' : 'Loading vessel logo…'}</p>
+              )}
+              <PrintScheduleDialog loadingLogo={!!layout.logoId && !logo.data && !logo.isError} defaultFormat={layout.format} data={data} onPrint={(request) => { setPrintPeriod(request); setPrintTarget('schedule') }} />
               <CalendarExportDialog data={data} vesselName={vesselName} />
             </div>
           )}
@@ -204,7 +207,7 @@ export default function Dashboard() {
       {printTarget && (
         <PrintLayer>
           {printTarget === 'schedule'
-            ? <SchedulePrintDoc layout={layout} data={data} vesselName={vesselName} tier={tier} period={printPeriod ?? undefined} format={printPeriod?.format} />
+            ? <SchedulePrintDoc logo={logo.data} layout={layout} data={data} vesselName={vesselName} tier={tier} period={printPeriod ?? undefined} format={printPeriod?.format} />
             : <FairnessPrintDoc data={data} vesselName={vesselName} tier={tier} />}
         </PrintLayer>
       )}

@@ -16,17 +16,28 @@ import { crewRows } from './rotaViews'
 import { specialDayOn } from '../../lib/specialDays'
 const laneTitle = (l: Lane) => l.label
 
-const Layout = createContext(defaults)
+const Layout = createContext<PrintLayout & { logo?: string }>(defaults)
 
-function PrintHeader({ vesselName, eyebrow, range }: { vesselName: string; eyebrow: string; range?: string; tier?: string }) {
+function PrintHeader({ vesselName, eyebrow, range, month }: {
+  vesselName: string; eyebrow: string; range?: string; month?: string; tier?: string
+}) {
   const layout = useContext(Layout)
+  const title = layout.showTitle ? layout.title || eyebrow : ''
+  const caption = [title, layout.showDates && month].filter(Boolean).join(' · ')
+  const detail = month || layout.showDates ? range : undefined
+  const hasText = caption || layout.showHeading || detail || layout.note
+  if (!hasText && !layout.logo) return null
   return (
-    <header className="mb-ws-5 flex items-end justify-between border-b border-ws-print-line pb-ws-3">
-      <div>
-        <p className="font-mono text-ws-xs uppercase tracking-ws-wide text-ws-print-gold">{layout.title ? eyebrow.replace(/^Watch schedule/, () => layout.title) : eyebrow}</p>
-        <h1 className="mt-ws-1 font-display text-ws-xl tracking-ws-tight text-ws-print-ink">{vesselName}</h1>
-        {range && <p className="mt-ws-1 font-mono text-ws-sm text-ws-print-muted">{range}</p>}
-      </div>
+    <header className="ws-print-heading mb-ws-5 border-b border-ws-print-line pb-ws-3"
+      data-position={layout.logo && layout.logoPosition} data-align={layout.alignment}
+      style={{ '--logo-height': layout.logoSize + 'mm' } as React.CSSProperties}>
+      {layout.logo && <img src={layout.logo} alt="Vessel logo" />}
+      {hasText && <div style={{ textAlign: layout.alignment }}>
+        {caption && <p className="font-mono text-ws-xs uppercase tracking-ws-wide text-ws-print-gold">{caption}</p>}
+        {layout.showHeading && <h1 className="mt-ws-1 font-display text-ws-xl tracking-ws-tight text-ws-print-ink">{layout.heading || vesselName}</h1>}
+        {detail && <p className="mt-ws-1 font-mono text-ws-sm text-ws-print-muted">{detail}</p>}
+        {layout.note && <p className="mt-ws-1 text-ws-sm text-ws-print-ink">{layout.note}</p>}
+      </div>}
     </header>
   )
 }
@@ -50,6 +61,7 @@ const specialSet = (data: DashboardData) => ({ has: (date: string) => !!specialD
 export type PrintFormat = 'calendar' | 'list' | 'crew'
 
 type ScheduleProps = {
+  logo?: string
   layout?: PrintLayout
   data: DashboardData
   vesselName: string
@@ -64,15 +76,15 @@ type ScheduleProps = {
   format?: PrintFormat
 }
 
-export function SchedulePrintDoc({ layout = defaults, ...props }: ScheduleProps) {
+export function SchedulePrintDoc({ layout = defaults, logo, ...props }: ScheduleProps) {
   // Margin boxes keep the credit outside flowing rows on every PDF page.
   // Older engines retain the in-document footer.
   const marginBoxes = typeof window !== 'undefined' && 'CSSMarginRule' in window
   const stamp = layout.timestamp ? `generated ${format(new Date(), 'd MMM yyyy, HH:mm')}` : ''
   const orientation = pageOrientation(layout, props.format ?? 'list')
   return (
-    <Layout.Provider value={layout}>
-      <div className="ws-sheet" data-density={layout.density} data-centered={layout.centered} data-shading={layout.shading}>
+    <Layout.Provider value={{ ...layout, logo }}>
+      <div className="ws-sheet" data-density={layout.density} data-logo={!!logo} data-shading={layout.shading}>
         <style>{`@media print { @page { size: ${layout.paper} ${orientation}; margin: 9mm 10mm 19mm;
           ${marginBoxes ? `
             @bottom-center { content: "Made with watchschedule.com"; font: 600 9pt sans-serif; }
@@ -218,7 +230,7 @@ function CalendarPrintDoc({ data, vesselName, tier, period }: { data: DashboardD
         for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) days.push(format(d, 'yyyy-MM-dd'))
         return (
           <article key={m} className={`bg-ws-print-bg p-ws-4 font-ui text-ws-print-ink ${i < months.length - 1 ? 'break-after-page' : ''}`}>
-            <PrintHeader vesselName={vesselName} eyebrow={`Watch schedule · ${format(first, 'MMMM yyyy')}`} range={multi ? data.lanes.map((l) => l.label).join(' · ') : undefined} tier={tier} />
+            <PrintHeader vesselName={vesselName} eyebrow="Watch schedule" month={format(first, 'MMMM yyyy')} range={multi ? data.lanes.map((l) => l.label).join(' · ') : undefined} tier={tier} />
             <div className="grid grid-cols-7 border-l border-t border-ws-print-line text-ws-xs">
               {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
                 <div key={d} className="border-b border-r border-ws-print-line bg-ws-print-weekend px-ws-2 py-ws-1 font-mono uppercase tracking-ws-wide text-ws-print-muted">{d}</div>

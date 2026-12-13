@@ -91,3 +91,24 @@ it('keeps the centered brand when hiding optional details in each schedule forma
 it('rejects invalid print preferences before interpolating CSS', () => {
   expect(readLayout({ print_layout: { ...defaults, paper: 'A4; } body { display:none' } })).toEqual(defaults)
 })
+
+it('keeps the previous centered heading preference when upgrading saved layouts', () => {
+  const saved = readLayout({ print_layout: {
+    title: 'Duty', centered: true, paper: 'Letter', orientation: 'auto', format: 'crew',
+    density: 'large', shading: true, timestamp: true, legend: false,
+  } })
+  expect(saved).toMatchObject({ alignment: 'center', format: 'crew', title: 'Duty', logoId: null, showDates: true })
+})
+
+it.each(['left', 'center', 'right'] as const)('renders a %s logo and independent header text on each monthly page', logoPosition => {
+  const layout = { ...defaults, logoPosition, heading: 'Bridge watch', note: 'Handover at 08:00', showTitle: false }
+  const { container } = render(<SchedulePrintDoc layout={layout} logo="test.png" format="calendar"
+    vesselName="Original" data={data} period={{ start: december.start, end: '2027-01-10' }} />)
+  expect(screen.getAllByAltText('Vessel logo')).toHaveLength(2)
+  expect(screen.getAllByText('Bridge watch')).toHaveLength(2)
+  expect(screen.getAllByText('Handover at 08:00')).toHaveLength(2)
+  expect(screen.getByText('January 2027')).toBeInTheDocument()
+  expect(container.querySelector('header')).toHaveAttribute('data-position', logoPosition)
+  expect(container).not.toHaveTextContent('Original')
+  expect(container.querySelector('footer')).toHaveTextContent('watchschedule.com')
+})

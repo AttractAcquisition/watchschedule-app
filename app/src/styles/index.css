@@ -71,7 +71,6 @@
 .ws-sheet article { min-height: 0; padding: 0; }
 .ws-sheet header { margin-bottom: 3mm; padding-bottom: 2mm; }
 .ws-sheet .grid-cols-7 .font-mono { line-height: 1.2; }
-.ws-sheet[data-centered="true"] header { justify-content: center; text-align: center; }
 .ws-sheet[data-shading="false"] .bg-ws-print-weekend { background: transparent; }
 .ws-sheet[data-density="compact"] { --ws-text-xs: 10px; --ws-text-sm: 11px; }
 .ws-sheet[data-density="large"] { --ws-text-xs: 14px; --ws-text-sm: 16px; }
@@ -83,3 +82,21 @@
 }
 .ws-proof .ws-sheet { min-height: var(--proof-height); padding: 9mm 10mm 5mm; display: flex; flex-direction: column; }
 .ws-proof article { flex: 1; }
+
+.ws-sheet .ws-print-heading { display: grid; align-items: center; break-inside: avoid; gap: 2mm; }
+.ws-print-heading img { height: var(--logo-height); max-width: 100%; object-fit: contain; }
+.ws-print-heading[data-position="center"] img { justify-self: center; max-width: 60%; }
+.ws-print-heading[data-position="left"] { grid-template-columns: auto minmax(0, 1fr); }
+.ws-print-heading[data-position="right"] { grid-template-columns: minmax(0, 1fr) auto; }
+.ws-print-heading[data-position="right"] img { grid-column: 2; grid-row: 1; justify-self: end; }
+.ws-print-heading[data-position="right"] div { grid-column: 1; grid-row: 1; }
+.ws-print-heading:is([data-position="left"],[data-position="right"]) img {
+  width: calc(var(--logo-height) * 2); object-position: left center;
+}
+.ws-print-heading[data-position="right"] img { object-position: right center; }
+.ws-print-heading:is([data-position="left"],[data-position="right"])[data-align="center"] {
+  grid-template-columns: calc(var(--logo-height) * 2) minmax(0, 1fr) calc(var(--logo-height) * 2);
+}
+.ws-print-heading:is([data-position="left"],[data-position="right"])[data-align="center"] div { grid-column: 2; grid-row: 1; }
+.ws-print-heading[data-position="right"][data-align="center"] img { grid-column: 3; }
+.ws-sheet[data-logo="true"] .grid-cols-7 > .break-inside-avoid { min-height: 16mm; }

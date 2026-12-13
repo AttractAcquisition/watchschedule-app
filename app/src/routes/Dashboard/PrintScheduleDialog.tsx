@@ -27,7 +27,8 @@ const MAX_RANGE_DAYS = 92
 const todayISO = () => new Date().toISOString().slice(0, 10)
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMMM yyyy')
 
-export function PrintScheduleDialog({ data, onPrint, defaultFormat = 'calendar' }: {
+export function PrintScheduleDialog({ data, onPrint, loadingLogo, defaultFormat = 'calendar' }: {
+  loadingLogo?: boolean
   defaultFormat?: PrintFormat
   data: DashboardData
   onPrint: (request: { start: string; end: string; format: PrintFormat }) => void
@@ -60,7 +61,7 @@ export function PrintScheduleDialog({ data, onPrint, defaultFormat = 'calendar' 
       <button
         type="button"
         onClick={() => { setMonth(defaultPrintMonth(months, todayISO())); setPrintFormat(defaultFormat); setOpen(true) }}
-        disabled={!months.length}
+        disabled={!months.length || loadingLogo}
         title={months.length ? 'Choose a month, then print or save as PDF' : 'Nothing rostered to print yet'}
         className="flex min-h-[40px] w-full items-center gap-ws-2 rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm font-medium text-ws-text transition-all hover:border-ws-gold hover:bg-ws-steel-3 disabled:opacity-50"
       >
