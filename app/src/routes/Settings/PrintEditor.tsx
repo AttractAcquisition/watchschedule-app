@@ -7,7 +7,7 @@ import { useDashboardData } from '../Dashboard/useDashboardData'
 import { SchedulePrintDoc } from '../Dashboard/PrintDocuments'
 import { PRINT_FORMATS } from '../Dashboard/PrintScheduleDialog'
 import { dataUrl, prepareLogo, usePrintLogo } from '../Dashboard/printLogo'
-import { defaults, pageOrientation, type PrintLayout } from '../Dashboard/printLayout'
+import { defaults, pageOrientation, paperSize, rowLimits, type PrintLayout } from '../Dashboard/printLayout'
 import { defaultPrintMonth, monthBounds, monthsWithRota } from '../Dashboard/printPeriod'
 
 const field = 'mt-ws-1 block w-full rounded-ws-sm border border-ws-line bg-ws-steel-2 px-ws-3 py-ws-2 text-ws-sm text-ws-text'
@@ -64,9 +64,9 @@ export function PrintEditor() {
   }
   const month = defaultPrintMonth(data ? monthsWithRota(data.scheduledDates, data.assignments) : [], format(new Date(), 'yyyy-MM-dd'))
   const landscape = pageOrientation(draft, draft.format) === 'landscape'
-  const [short, long] = draft.paper === 'A4' ? [210, 297] : [216, 279]
-  const width = landscape ? long : short
-  const height = landscape ? short : long
+  const { width, height } = paperSize(draft)
+  const limits = rowLimits[draft.format]
+  const fit = draft.format === 'calendar' && draft.fitCalendar
   const preview = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState(0)
   useEffect(() => {
@@ -138,6 +138,28 @@ export function PrintEditor() {
           <label>Text size<select className={field} value={draft.density} onChange={e => change({ density: e.target.value as PrintLayout['density'] })}>
             <option value="compact">Compact</option><option value="standard">Standard</option><option value="large">Large</option>
           </select></label>
+        </div>
+        <div className="rounded-ws-sm border border-ws-line p-ws-3">
+          <div className="flex flex-wrap items-center gap-ws-3">
+            <label className="flex min-w-[12rem] flex-1 items-center gap-ws-3">
+              Row height
+              <input type="range" aria-label="Row height" className="min-w-0 flex-1 accent-ws-gold"
+                min={limits.min} max={limits.max} value={draft.rowHeight[draft.format]}
+                aria-valuetext={fit ? 'Automatic' : draft.rowHeight[draft.format] + ' mm'}
+                onChange={e => change({
+                  rowHeight: { ...draft.rowHeight, [draft.format]: e.target.valueAsNumber },
+                  ...(draft.format === 'calendar' ? { fitCalendar: false } : {}),
+                })} />
+              <span className="font-mono text-ws-xs">{fit ? 'Auto' : draft.rowHeight[draft.format] + ' mm'}</span>
+            </label>
+            {draft.format === 'calendar' && <label className="flex items-center gap-ws-2">
+              <input type="checkbox" className="accent-ws-gold" checked={fit} onChange={e => change({ fitCalendar: e.target.checked })} />
+              Fit month to page
+            </label>}
+          </div>
+          <p className="mt-ws-1 text-ws-xs text-ws-text-muted">
+            {fit ? 'Rows fill the available space. Move the slider to set a minimum height.' : 'Saved separately for each format. Taller rows may use more pages.'}
+          </p>
         </div>
         <div className="flex flex-wrap gap-ws-3">
           {toggles.map(([key, label]) => <label key={key} className="flex items-center gap-ws-2">

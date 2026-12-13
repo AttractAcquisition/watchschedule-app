@@ -127,3 +127,15 @@ it('toggles calendar lane names independently of the month and daily labels', ()
   expect(container.querySelector('header')).toHaveTextContent('Deck · Engine')
   expect(container.querySelector('header')).not.toHaveTextContent('December 2026')
 })
+
+it('fills the calendar page by default and uses the selected format’s own row height in manual mode', () => {
+  const { container, rerender } = render(<SchedulePrintDoc data={data} vesselName="Test" format="calendar" period={december} />)
+  const sheet = container.querySelector<HTMLElement>('.ws-sheet')!
+  expect(sheet.dataset.fit).toBe('true')
+  const layout = readLayout({ print_layout: { ...defaults, fitCalendar: false, rowHeight: { calendar: 31, list: 12, crew: 8 } } })
+  for (const format of ['calendar', 'list', 'crew'] as const) {
+    rerender(<SchedulePrintDoc data={data} vesselName="Test" format={format} period={december} layout={layout} />)
+    expect(sheet.dataset.fit).toBe('false')
+    expect(sheet.style.getPropertyValue('--row-height')).toBe(layout.rowHeight[format] + 'mm')
+  }
+})

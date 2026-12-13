@@ -4,7 +4,7 @@
 // ink, gold accent — NOT the dark screen UI. Read-only over the data the
 // dashboard already holds (assignments / fairness_ledger); recomputes nothing.
 import { createContext, useContext } from 'react'
-import { defaults, pageOrientation, type PrintLayout } from './printLayout'
+import { defaults, pageOrientation, paperSize, type PrintLayout } from './printLayout'
 import { addDays, addMonths, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from 'date-fns'
 import { dateRangeLabel } from './whatsappExport'
 import type { DashboardData, Lane } from './useDashboardData'
@@ -81,10 +81,17 @@ export function SchedulePrintDoc({ layout = defaults, logo, ...props }: Schedule
   // Older engines retain the in-document footer.
   const marginBoxes = typeof window !== 'undefined' && 'CSSMarginRule' in window
   const stamp = layout.timestamp ? `generated ${format(new Date(), 'd MMM yyyy, HH:mm')}` : ''
-  const orientation = pageOrientation(layout, props.format ?? 'list')
+  const formatKey = props.format ?? 'list'
+  const orientation = pageOrientation(layout, formatKey)
+  const fit = formatKey === 'calendar' && layout.fitCalendar
+  const sheetStyle = {
+    '--row-height': layout.rowHeight[formatKey] + 'mm',
+    // Match the page margins and allow for print rounding.
+    '--grid-page': (paperSize(layout, formatKey).height - 30) + 'mm',
+  } as React.CSSProperties
   return (
     <Layout.Provider value={{ ...layout, logo }}>
-      <div className="ws-sheet" data-density={layout.density} data-logo={!!logo} data-shading={layout.shading}>
+      <div className="ws-sheet" data-density={layout.density} style={sheetStyle} data-fit={fit} data-shading={layout.shading}>
         <style>{`@media print { @page { size: ${layout.paper} ${orientation}; margin: 9mm 10mm 19mm;
           ${marginBoxes ? `
             @bottom-center { content: "Made with watchschedule.com"; font: 600 9pt sans-serif; }
@@ -242,7 +249,7 @@ function CalendarPrintDoc({ data, vesselName, tier, period }: { data: DashboardD
                 const wd = date.getDay()
                 const charter = data.charters.find((c) => c.start_date <= d && d <= c.end_date)
                 return (
-                  <div key={d} className={`min-h-[22mm] break-inside-avoid border-b border-r border-ws-print-line px-ws-1 py-ws-1 ${wd === 0 || wd === 6 || special.has(d) ? 'bg-ws-print-weekend' : ''} ${wd === 5 && inSpan ? 'border-l-2 border-l-ws-print-gold' : ''}`}>
+                  <div key={d} className={`ws-day break-inside-avoid border-b border-r border-ws-print-line px-ws-1 py-ws-1 ${wd === 0 || wd === 6 || special.has(d) ? 'bg-ws-print-weekend' : ''} ${wd === 5 && inSpan ? 'border-l-2 border-l-ws-print-gold' : ''}`}>
                     <div className="flex items-start justify-between gap-ws-1">
                       <span />
                       <span className={`font-mono ${inMonth ? 'text-ws-print-ink' : 'text-ws-print-line'}`}>{format(date, 'd')}</span>

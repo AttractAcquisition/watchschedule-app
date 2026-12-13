@@ -99,4 +99,19 @@
 }
 .ws-print-heading:is([data-position="left"],[data-position="right"])[data-align="center"] div { grid-column: 2; grid-row: 1; }
 .ws-print-heading[data-position="right"][data-align="center"] img { grid-column: 3; }
-.ws-sheet[data-logo="true"] .grid-cols-7 > .break-inside-avoid { min-height: 16mm; }
+
+/* A busy day can expand beyond the selected minimum without clipping names. */
+.ws-sheet tbody tr { height: var(--row-height); }
+.ws-sheet li { min-height: var(--row-height); align-items: center; break-inside: avoid; }
+.ws-sheet[data-fit="false"] .ws-day { min-height: var(--row-height); }
+.ws-sheet[data-fit="true"] article {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--grid-page);
+  flex: none;
+}
+.ws-sheet[data-fit="true"] .grid-cols-7 {
+  flex: 1 0 auto;
+  grid-template-rows: auto;
+  grid-auto-rows: 1fr;
+}
