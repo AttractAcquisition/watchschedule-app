@@ -77,3 +77,16 @@ describe('PrintScheduleDialog', () => {
     expect(onPrint).toHaveBeenCalledWith({ start: '2026-11-01', end: '2026-12-31', format: 'list' })
   })
 })
+
+it('offers the saved format again after a one-off override', async () => {
+  const onPrint = vi.fn()
+  render(<PrintScheduleDialog defaultFormat="crew" data={data(['2026-12-02'])} onPrint={onPrint} />)
+  const open = screen.getByRole('button', { name: /print or save as pdf/i })
+  await userEvent.click(open)
+  expect(screen.getByLabelText('By crew')).toBeChecked()
+  await userEvent.click(screen.getByLabelText('List'))
+  await userEvent.click(screen.getByRole('button', { name: /continue/i }))
+  expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({ format: 'list' }))
+  await userEvent.click(open)
+  expect(screen.getByLabelText('By crew')).toBeChecked()
+})

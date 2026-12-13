@@ -12,6 +12,7 @@ import { useAuth } from '../../auth/AuthGate'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { CrewManager } from './CrewManager'
 import { CharterManager } from './CharterManager'
+import { PrintEditor } from './PrintEditor'
 import { LeaveManager } from './LeaveManager'
 import { SpecialDaysManager } from './SpecialDaysManager'
 import { WatchModePicker } from './WatchModePicker'
@@ -24,20 +25,21 @@ import { CalendarReset } from './CalendarReset'
 import { RemoveWatches } from './RemoveWatches'
 import { laneMaxForTier, type Tier } from './watchSettings'
 
-type SettingsTab = 'crew' | 'watch' | 'exceptions' | 'account' | 'subscription'
+type SettingsTab = 'crew' | 'watch' | 'exceptions' | 'print' | 'account' | 'subscription'
 
 const SETTINGS_TABS: { value: SettingsTab; label: string }[] = [
   { value: 'crew', label: 'Crew' },
   { value: 'watch', label: 'Watch configuration' },
   { value: 'exceptions', label: 'Schedule exceptions' },
+  { value: 'print', label: 'Customize print layout' },
   { value: 'account', label: 'Account' },
   { value: 'subscription', label: 'Plan' },
 ]
 
 const SETTINGS_GROUPS: { label: string; tabs: { value: SettingsTab; label: string }[] }[] = [
   { label: 'Configure', tabs: SETTINGS_TABS.slice(0, 2) },
-  { label: 'Schedule', tabs: SETTINGS_TABS.slice(2, 3) },
-  { label: 'Account', tabs: SETTINGS_TABS.slice(3) },
+  { label: 'Schedule', tabs: SETTINGS_TABS.slice(2, 4) },
+  { label: 'Account', tabs: SETTINGS_TABS.slice(4) },
 ]
 
 export default function Settings() {
@@ -186,6 +188,8 @@ export default function Settings() {
           )}
         </section>
       )}
+
+          {activeTab === 'print' && <PrintEditor />}
 
           {activeTab === 'exceptions' && (
             <>

@@ -64,3 +64,22 @@
   .ws-print-layer * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { margin: 14mm; }
 }
+
+/* Shared by the settings proof and the print portal. Leave the bottom
+   page margin clear for a single repeating footer, including long lists. */
+.ws-sheet { background: var(--ws-print-bg); overflow-wrap: anywhere; }
+.ws-sheet article { min-height: 0; padding: 0; }
+.ws-sheet header { margin-bottom: 3mm; padding-bottom: 2mm; }
+.ws-sheet .grid-cols-7 .font-mono { line-height: 1.2; }
+.ws-sheet[data-centered="true"] header { justify-content: center; text-align: center; }
+.ws-sheet[data-shading="false"] .bg-ws-print-weekend { background: transparent; }
+.ws-sheet[data-density="compact"] { --ws-text-xs: 10px; --ws-text-sm: 11px; }
+.ws-sheet[data-density="large"] { --ws-text-xs: 14px; --ws-text-sm: 16px; }
+.ws-sheet[data-density="compact"] :is(td,th,.grid-cols-7 > div) { padding-block: 1px; }
+.ws-sheet tr { break-inside: avoid; }
+.ws-sheet footer { font-size: 9pt; line-height: 1.25; }
+@media print {
+  .ws-sheet footer { position: fixed; bottom: -14mm; left: 0; right: 0; margin: 0; height: 11mm; }
+}
+.ws-proof .ws-sheet { min-height: var(--proof-height); padding: 9mm 10mm 5mm; display: flex; flex-direction: column; }
+.ws-proof article { flex: 1; }

@@ -1,3 +1,4 @@
+import { defaults, readLayout } from './printLayout'
 import { describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { SchedulePrintDoc, FairnessPrintDoc, monthsBetween } from './PrintDocuments'
@@ -73,4 +74,20 @@ describe('print formats', () => {
     const normal = [...container.querySelectorAll('tr')].find((r) => r.textContent?.includes('Thu 3 Dec'))!
     expect(normal.className).not.toMatch(/bg-ws-print-weekend/)
   })
+})
+
+it('keeps the centered brand when hiding optional details in each schedule format', () => {
+  const layout = { ...defaults, title: 'Night duty', timestamp: false, legend: false, paper: 'Letter' as const, orientation: 'portrait' as const }
+  for (const format of ['list', 'crew', 'calendar'] as const) {
+    const { container, unmount } = render(<SchedulePrintDoc layout={layout} format={format} data={data} vesselName="Test" period={december} />)
+    expect(container.querySelector('style')).toHaveTextContent('size: Letter portrait')
+    expect(container.querySelector('header')).toHaveTextContent('Night duty')
+    expect(container.querySelector('footer')).toHaveTextContent('watchschedule.com')
+    expect(container).not.toHaveTextContent(/generated|Friday \(weighted\)/)
+    unmount()
+  }
+})
+
+it('rejects invalid print preferences before interpolating CSS', () => {
+  expect(readLayout({ print_layout: { ...defaults, paper: 'A4; } body { display:none' } })).toEqual(defaults)
 })
