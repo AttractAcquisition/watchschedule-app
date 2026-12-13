@@ -65,11 +65,22 @@ type ScheduleProps = {
 }
 
 export function SchedulePrintDoc({ layout = defaults, ...props }: ScheduleProps) {
+  // Margin boxes keep the credit outside flowing rows on every PDF page.
+  // Older engines retain the in-document footer.
+  const marginBoxes = typeof window !== 'undefined' && 'CSSMarginRule' in window
+  const stamp = layout.timestamp ? `generated ${format(new Date(), 'd MMM yyyy, HH:mm')}` : ''
   const orientation = pageOrientation(layout, props.format ?? 'list')
   return (
     <Layout.Provider value={layout}>
       <div className="ws-sheet" data-density={layout.density} data-centered={layout.centered} data-shading={layout.shading}>
-        <style>{`@media print { @page { size: ${layout.paper} ${orientation}; margin: 9mm 10mm 19mm; } }`}</style>
+        <style>{`@media print { @page { size: ${layout.paper} ${orientation}; margin: 9mm 10mm 19mm;
+          ${marginBoxes ? `
+            @bottom-center { content: "Made with watchschedule.com"; font: 600 9pt sans-serif; }
+            @bottom-left { content: "${stamp}"; font: 8pt monospace; }
+          ` : ''}
+        }
+        ${marginBoxes ? '.ws-sheet footer { display: none; }' : ''}
+        }`}</style>
         <ScheduleContent {...props} />
         <PrintFooter />
       </div>

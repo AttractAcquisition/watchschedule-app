@@ -79,7 +79,7 @@
 .ws-sheet tr { break-inside: avoid; }
 .ws-sheet footer { font-size: 9pt; line-height: 1.25; }
 @media print {
-  .ws-sheet footer { position: fixed; bottom: -14mm; left: 0; right: 0; margin: 0; height: 11mm; }
+  .ws-sheet footer { break-inside: avoid; }
 }
 .ws-proof .ws-sheet { min-height: var(--proof-height); padding: 9mm 10mm 5mm; display: flex; flex-direction: column; }
 .ws-proof article { flex: 1; }
