@@ -186,6 +186,8 @@ export type Database = {
       }
       crew_members: {
         Row: {
+          signed_off_on?: string | null
+          service_breaks?: Json
           available_from: string
           created_at: string
           department: Database["public"]["Enums"]["department"]
@@ -201,6 +203,8 @@ export type Database = {
           vessel_id: string
         }
         Insert: {
+          signed_off_on?: string | null
+          service_breaks?: Json
           available_from?: string
           created_at?: string
           department: Database["public"]["Enums"]["department"]
@@ -216,6 +220,8 @@ export type Database = {
           vessel_id: string
         }
         Update: {
+          signed_off_on?: string | null
+          service_breaks?: Json
           available_from?: string
           created_at?: string
           department?: Database["public"]["Enums"]["department"]
@@ -709,6 +715,7 @@ export type Database = {
       }
       vessel_fairness: {
         Row: {
+          calculation_version?: number
           balance: string | null
           consecutive_run: number
           crew_id: string
@@ -728,6 +735,7 @@ export type Database = {
           weekend_watches: number
         }
         Insert: {
+          calculation_version?: number
           balance?: string | null
           consecutive_run?: number
           crew_id: string
@@ -747,6 +755,7 @@ export type Database = {
           weekend_watches?: number
         }
         Update: {
+          calculation_version?: number
           balance?: string | null
           consecutive_run?: number
           crew_id?: string
@@ -784,6 +793,8 @@ export type Database = {
       }
       vessels: {
         Row: {
+          leave_changed_at?: string | null
+          leave_warning_dismissed_at?: string | null
           created_at: string
           crew_change_warning_dismissed_at: string | null
           calendar_cleared_at: string | null
@@ -799,6 +810,8 @@ export type Database = {
           watch_settings_reconciliation_dismissed_at: string | null
         }
         Insert: {
+          leave_changed_at?: string | null
+          leave_warning_dismissed_at?: string | null
           created_at?: string
           crew_change_warning_dismissed_at?: string | null
           calendar_cleared_at?: string | null
@@ -814,6 +827,8 @@ export type Database = {
           watch_settings_reconciliation_dismissed_at?: string | null
         }
         Update: {
+          leave_changed_at?: string | null
+          leave_warning_dismissed_at?: string | null
           created_at?: string
           crew_change_warning_dismissed_at?: string | null
           calendar_cleared_at?: string | null
@@ -996,6 +1011,8 @@ export type Database = {
       }
       watch_settings: {
         Row: {
+          min_rest_days?: number
+          weekly_watch_cap?: number
           created_at: string
           generation_end_date: string | null
           generation_mode: Database["public"]["Enums"]["generation_mode"]
@@ -1013,6 +1030,8 @@ export type Database = {
           weekend_structure: Database["public"]["Enums"]["weekend_structure"]
         }
         Insert: {
+          min_rest_days?: number
+          weekly_watch_cap?: number
           created_at?: string
           generation_end_date?: string | null
           generation_mode?: Database["public"]["Enums"]["generation_mode"]
@@ -1030,6 +1049,8 @@ export type Database = {
           weekend_structure?: Database["public"]["Enums"]["weekend_structure"]
         }
         Update: {
+          min_rest_days?: number
+          weekly_watch_cap?: number
           created_at?: string
           generation_end_date?: string | null
           generation_mode?: Database["public"]["Enums"]["generation_mode"]

@@ -23,7 +23,7 @@ export function CrewManager() {
     queryKey: key,
     enabled: !!vesselId,
     queryFn: async () => {
-      const { data, error } = await supabase.from('crew_members').select('id,full_name,position,department,eligible,ineligible_reason,ineligible_note,available_from').eq('vessel_id', vesselId!).order('full_name')
+      const { data, error } = await supabase.from('crew_members').select('id,full_name,position,department,eligible,ineligible_reason,ineligible_note,signed_off_on,available_from').eq('vessel_id', vesselId!).order('full_name')
       if (error) throw error
       // Keep the roster consistently alphabetical after every refetch, including
       // immediately after adding crew through either modal path.
@@ -34,7 +34,11 @@ export function CrewManager() {
   const [error, setError] = useState<string | null>(null)
   const [addCrewOpen, setAddCrewOpen] = useState(false)
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: key })
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: key })
+    qc.invalidateQueries({ queryKey: ['dashboard',vesselId] })
+    qc.invalidateQueries({ queryKey: ['watch_configuration',vesselId] })
+  }
 
   const updateM = useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: CrewPatch }) => { const { error } = await supabase.from('crew_members').update(patch).eq('id', id); if (error) throw error },
@@ -43,7 +47,7 @@ export function CrewManager() {
   const deleteM = useMutation({
     mutationFn: async (id: string) => { const { error } = await supabase.from('crew_members').delete().eq('id', id); if (error) throw error },
     onSuccess: () => { setError(null); invalidate() },
-    onError: () => setError("Couldn't permanently delete this crew member. Please try again."),
+    onError: () => setError("Deletion refused. Crew with service records must be signed off to preserve history."),
   })
 
   const busy = updateM.isPending || deleteM.isPending

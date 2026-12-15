@@ -197,7 +197,7 @@ export function FairnessPrintDoc({ data, vesselName, tier }: { data: DashboardDa
                         <td className="border border-ws-print-line px-ws-2 py-ws-1 text-ws-print-ink">{c.full_name}</td>
                         <td className="border border-ws-print-line px-ws-2 py-ws-1 text-ws-print-muted">{c.position}</td>
                         <td className="border border-ws-print-line px-ws-2 py-ws-1 font-mono font-semibold text-ws-print-gold">{score}</td>
-                        <td className="border border-ws-print-line px-ws-2 py-ws-1 text-ws-print-muted">{r?.fairness_score == null ? '—' : r.balance === 'over' ? 'Above' : r.balance === 'under' ? 'Below' : 'Balanced'}</td>
+                        <td className="border border-ws-print-line px-ws-2 py-ws-1 text-ws-print-muted">{r?.fairness_score == null ? '—' : r.weighted && r.deviation != null ? r.deviation.toFixed(2) + ' pts' : r.balance === 'over' ? 'Above' : r.balance === 'under' ? 'Below' : 'Balanced'}</td>
                         <td className="border border-ws-print-line px-ws-2 py-ws-1 font-mono text-ws-print-ink">{r?.total_watches ?? 0}</td>
                         <td className="border border-ws-print-line px-ws-2 py-ws-1 font-mono text-ws-print-ink">{r?.weekend_watches ?? 0}</td>
                         <td className="border border-ws-print-line px-ws-2 py-ws-1 font-mono text-ws-print-ink">{r?.friday_watches ?? 0}</td>

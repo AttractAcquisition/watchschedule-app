@@ -54,3 +54,12 @@ describe('fair share is measured against days available', () => {
     expect(leaveNote(l, '2026-12-03')).toBeNull()
   })
 })
+
+it('uses the weighted engine balance and allows inspection of counted dates', async () => {
+  const view = { ...data, ledger: [{...ledger[0], weighted:true, deviation: -2.3, balance:'under',counted:['2027-01-03'], estimatedDates:['2027-01-03']}] }
+  render(<FairnessPanel data={view} vesselName="Test" onPrint={()=>{}} showExport={false}/>)
+  await userEvent.click(screen.getByRole('button',{name:/Alexander Thomas/}))
+  expect(screen.getByText('-2.3')).toBeInTheDocument()
+  expect(screen.queryByText('Fair share for those days')).toBeNull()
+  expect(screen.getByText(/Estimated dates: 2027-01-03/)).toBeInTheDocument()
+})

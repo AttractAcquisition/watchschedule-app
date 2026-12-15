@@ -42,20 +42,20 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
   })
 
   useEffect(() => {
-    if (!saved || window_) return
+    if (!confirming || !saved || window_) return
     setWindow({
       mode: (saved.generation_mode ?? 'weeks') as GenerationWindow['mode'],
       horizon_weeks: saved.horizon_weeks ?? 4,
       start: saved.generation_start_date ?? todayISO(),
       end: saved.generation_end_date ?? todayISO(),
     })
-  }, [saved, window_])
+  }, [saved, window_, confirming])
 
   // Only asked for while the dialog is open, and never written to.
-  const { data: preview, isLoading: checkingPins } = useQuery({
-    queryKey: ['watch_pins_preview', vesselId],
-    enabled: confirming,
-    queryFn: () => previewPins(true),
+  const { data: preview, isFetching: checkingPins, error:previewError } = useQuery({
+    queryKey: ['watch_pins_preview', vesselId, window_],
+    enabled: confirming && !!window_ && !windowProblem(window_),
+    queryFn: () => previewPins(true,window_),
     retry: false,
   })
   const applying = (preview?.pins ?? []).filter((p) => p.applies)
@@ -66,28 +66,27 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
     setGenerating(true)
     setConfirming(false)
     try {
-      // Save the window first: generate-schedule reads it from the stored
-      // configuration, so persisting it is what makes the choice take effect —
-      // and it keeps Settings showing the truth afterwards.
-      if (window_ && !windowProblem(window_)) {
-        const { error: windowError } = await supabase.rpc('set_generation_window', {
-          p_mode: window_.mode,
-          p_start: window_.mode === 'weeks' ? null : window_.start,
-          p_end: window_.mode === 'weeks' ? null : window_.end,
-          p_horizon_weeks: window_.horizon_weeks,
-        })
-        if (windowError) throw windowError
-        await queryClient.invalidateQueries({ queryKey: ['watch_settings_tier', vesselId] })
+      const manual = preview?.manual_dates ?? []
+      if (manual.length && !window.confirm('Replace manual watches on ' + manual.join(', ') + '?')) return
+      const { data, error } = await supabase.functions.invoke<{ requires_pin_consent?: boolean; requires_manual_consent?: boolean; gaps?: number }>('generate-schedule', {
+        body: { regenerate: true, window: window_, confirm_manual_revision: manual.length ? preview?.revision : undefined },
+      })
+      if (error) {
+        const payload = await error.context?.json?.().catch(() => null)
+        throw new Error(payload?.error ?? 'Could not regenerate.')
       }
-      const { data, error } = await supabase.functions.invoke<{ requires_pin_consent?: boolean }>('generate-schedule', { body: { regenerate: true } })
-      if (error) throw error
+      if (data?.requires_manual_consent) {
+        setError('Manual watches changed. Reopen Regenerate to review them.')
+        return
+      }
+      if (data?.gaps) setError(data.gaps + ' open watch days. Review availability and rest rules.')
       if (data?.requires_pin_consent) {
         setError('A fixed watch still needs your consent — see Settings → Watch configuration → Advanced.')
         return
       }
       await queryClient.invalidateQueries({ queryKey: dashboardKey(vesselId) })
-    } catch {
-      setError("Couldn't regenerate just now. Please try again.")
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not regenerate.")
     } finally {
       setGenerating(false)
     }
@@ -98,7 +97,7 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
       <div className="flex flex-col items-end gap-ws-1">
         <button
           type="button"
-          onClick={() => (hasSchedule ? setConfirming(true) : run())}
+          onClick={() => (hasSchedule ? (setWindow(null),setConfirming(true)) : run())}
           disabled={generating}
           className="flex items-center gap-ws-2 rounded-ws-sm bg-ws-gold px-ws-4 py-ws-2 font-ui font-semibold text-ws-text-on-gold transition-all hover:bg-ws-gold-bright disabled:bg-ws-steel-3 disabled:text-ws-text-faint"
         >
@@ -115,7 +114,7 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
             <h3 className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Regenerate from today forward?</h3>
             <p className="mt-ws-3 text-ws-sm text-ws-text-muted">
               This builds a new schedule over the window below, balancing from the up-to-date fairness ledger.
-              The previous schedule is kept for history.
+              This range applies once. Your saved generation window stays unchanged.
             </p>
 
             <div className="mt-ws-4 rounded-ws-sm border border-ws-line bg-ws-steel-3 p-ws-3">
@@ -125,6 +124,7 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
             </div>
 
             <div className="mt-ws-4 min-h-0 flex-1 overflow-y-auto">
+              {previewError && <p role="alert" className="text-ws-alert">{previewError.message}</p>}
               {checkingPins ? (
                 <p className="flex items-center gap-ws-2 text-ws-xs text-ws-text-muted"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking fixed watches…</p>
               ) : applying.length > 0 && (
@@ -161,7 +161,7 @@ export function RegenerateButton({ vesselId, hasSchedule }: { vesselId: string |
               <button type="button" onClick={() => setConfirming(false)} className="rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm text-ws-text transition-all hover:bg-ws-steel-3">
                 Cancel
               </button>
-              <button type="button" onClick={run} disabled={unresolved.length > 0 || !window_ || !!windowProblem(window_)}
+              <button type="button" onClick={run} disabled={!preview || !!previewError || checkingPins || unresolved.length > 0 || !window_ || !!windowProblem(window_)}
                 className="rounded-ws-sm bg-ws-gold px-ws-4 py-ws-2 text-ws-sm font-semibold text-ws-text-on-gold transition-all hover:bg-ws-gold-bright disabled:bg-ws-steel-3 disabled:text-ws-text-faint">
                 Regenerate
               </button>

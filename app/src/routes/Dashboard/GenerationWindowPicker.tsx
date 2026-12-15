@@ -1,10 +1,7 @@
 // The generation window, chosen where it matters: in the regenerate dialog
 // (docs/regenerate-window.md).
 //
-// Self-contained and presentational — it owns no persistence. The caller saves
-// through `set_generation_window` and then generates, so the window the captain
-// sees is the window the run uses.
-//
+// The dashboard sends this range with preview and generation only.
 // The same caps the engine and the table enforce: 1–13 weeks, or an explicit
 // span of at most 91 days. A window that has already begun clamps to today when
 // it runs; the engine never rewrites a watch already stood.

@@ -9,6 +9,8 @@ import type { ScheduleSettings } from './schedule_engine.ts'
 // is validated exactly as a saved configuration would be, and never written.
 export interface HorizonDraft {
   schedule_start_date?: string
+  min_rest_days?: number
+  weekly_watch_cap?: number
   include_weekends?: boolean
   weekend_structure?: ScheduleSettings['weekend_structure']
   weekday_rotation_anchor?: number
@@ -30,6 +32,8 @@ export function draftConfig(draft: HorizonDraft): { settings: ScheduleSettings &
     lanes,
     settings: {
       horizon_weeks: 4,
+      min_rest_days: Number.isInteger(draft.min_rest_days) ? Math.min(6,Math.max(0,draft.min_rest_days!)) : 2,
+      weekly_watch_cap: Number.isInteger(draft.weekly_watch_cap) ? Math.min(7,Math.max(1,draft.weekly_watch_cap!)) : 3,
       schedule_start_date: start,
       include_weekends: draft.include_weekends !== false,
       weekend_structure: STRUCTURES.includes(draft.weekend_structure ?? '') ? draft.weekend_structure : 'per_day',

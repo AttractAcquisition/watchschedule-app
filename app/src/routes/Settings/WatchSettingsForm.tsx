@@ -53,6 +53,8 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
   })
   const schema = useMemo(() => makeWatchSettingsSchema(tier), [tier])
   // Only a vessel that already set a non-zero anchor sees the legacy inputs.
+  const [minimumRest,setRest] = useState(2)
+  const [cap,setCap] = useState(3)
   const legacyAnchors = !!(configuration?.settings?.weekday_rotation_anchor || configuration?.settings?.weekend_rotation_anchor)
   const { register, handleSubmit, watch, setValue, reset, getValues, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -61,6 +63,8 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
   useEffect(() => {
     if (!configuration) return
     const s = configuration.settings
+    setRest(s?.min_rest_days ?? 2)
+    setCap(s?.weekly_watch_cap ?? 3)
     reset({
       lanes: configuration.lanes.length ? configuration.lanes.map(l => ({
         id: l.id, departments: configuration.memberships.filter(m => m.lane_id === l.id).map(m => m.department),
@@ -116,13 +120,13 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
       // The window dates must be NULL in weeks mode (generation_window_shape).
       const weeks = rest.generation_mode === 'weeks'
       const settings = {
-        ...rest,
+        ...rest, min_rest_days: minimumRest, weekly_watch_cap: cap,
         generation_start_date: weeks ? null : rest.generation_start_date,
         generation_end_date: weeks ? null : rest.generation_end_date,
       }
       const { error } = await supabase.rpc('save_watch_configuration', { p_settings: settings, p_lanes: pools })
       if (error) throw error
-      await Promise.all(['watch_configuration', 'watch_settings', 'lane_groups', 'dashboard', 'settings_reconcile'].map(key => queryClient.invalidateQueries({ queryKey: [key, vesselId] })))
+      await Promise.all(['watch_configuration', 'generation_window', 'watch_settings', 'lane_groups', 'dashboard', 'settings_reconcile'].map(key => queryClient.invalidateQueries({ queryKey: [key, vesselId] })))
       setSaved(true)
       await onSaved?.()
       if (alsoRegenerate && onSaveAndRegenerate) await onSaveAndRegenerate()
@@ -138,6 +142,7 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
     try {
       const v = getValues()
       const draft = {
+        min_rest_days: minimumRest, weekly_watch_cap: cap,
         schedule_start_date: v.schedule_start_date, include_weekends: v.include_weekends, weekend_structure: v.weekend_structure,
         weekday_rotation_anchor: v.weekday_rotation_anchor, weekend_rotation_anchor: v.weekend_rotation_anchor,
         lanes: v.lanes.map((l) => ({ departments: l.departments })),
@@ -188,6 +193,14 @@ export default function WatchSettingsForm({ onSaved, submitLabel = 'Save setting
         <p className="text-ws-xs text-ws-text-muted">Departments can appear in multiple lanes. Crew are never assigned twice on the same day. Unselected departments do not take part.</p>
         <p className="text-ws-xs text-ws-text-faint">Fairness is compared across the whole vessel. Small, separate pools may carry more watches per person. Changes apply when you regenerate; watch history is kept.</p>
       </div>
+      <fieldset className="rounded-ws-sm border border-ws-line p-ws-3 text-ws-sm">
+        <legend>Rest and rotation</legend>
+        <div className="flex flex-wrap gap-ws-4">
+          <label>Full days off between duties <select className={DATE_INPUT} value={minimumRest} onChange={e => setRest(Number(e.target.value))}>{[0,1,2,3,4,5,6].map(n => <option key={n}>{n}</option>)}</select></label>
+          <label>Maximum watch days in any seven days <select className={DATE_INPUT} value={cap} onChange={e => setCap(Number(e.target.value))}>{[1,2,3,4,5,6,7].map(n => <option key={n}>{n}</option>)}</select></label>
+        </div>
+        <p className="mt-ws-2 text-ws-xs text-ws-text-muted">Weekend blocks count as one duty for rest. Each day counts towards the limit. Unfillable watches remain open for review.</p>
+      </fieldset>
       <div className="grid gap-ws-3 sm:grid-cols-3">
         <button type="button" onClick={() => setShowHorizon((s) => !s)} aria-expanded={showHorizon} className="flex items-center justify-between rounded-ws-sm border border-ws-line-strong px-ws-3 py-ws-3 text-left text-ws-sm font-medium text-ws-text transition-colors hover:border-ws-gold hover:bg-ws-steel-3">
           <span>Generation window</span><span className="font-mono text-ws-xs text-ws-text-faint">{showHorizon ? 'Hide' : windowSummary}</span>

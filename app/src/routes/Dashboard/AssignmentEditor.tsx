@@ -52,6 +52,7 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
 }) {
   const queryClient = useQueryClient()
   const [options, setOptions] = useState<Option[] | null>(null)
+  const assignment = data.assignments.find(a => a.watch_date === target.date && a.lane_id === target.laneId)
   const [days, setDays] = useState<string[]>([target.date])
   const [currentCrewId, setCurrentCrewId] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -117,6 +118,7 @@ export function AssignmentEditor({ data, target, vesselId, onClose, onApplied }:
           <div>
             <p className="ws-eyebrow">— Change watch</p>
             <h3 id="assignment-editor-title" className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">{target.laneLabel} · {span}</h3>
+            {assignment && <details className="mt-ws-2 text-ws-sm text-ws-text-muted"><summary className="cursor-pointer text-ws-gold">Why this watch?</summary>{assignment.reason ?? 'No explanation was recorded for this older assignment.'}</details>}
             <p className="mt-ws-1 text-ws-sm text-ws-text-muted">
               {currentName ? <>On watch: <span className="font-mono text-ws-text">{currentName}</span></> : 'Nobody is on watch.'}
               {days.length > 1 && ' — this weekend block moves together.'}

@@ -8,7 +8,10 @@ import {
   isoWeekday, addDays, type DayType, type Lane, type Ledger, type LedgerEntry,
 } from './fairness_engine.ts'
 
+import { signedOff } from './duty_rules.ts'
 export interface Crew {
+  signed_off_on?: string | null
+  service_breaks?: {start:string;end:string}[]
   id: string
   department: string | null
   eligible: boolean
@@ -29,6 +32,8 @@ export interface LaneRow {
 export type WeekendStructure = 'per_day' | 'sat_sun_block' | 'fri_sat_sun_block'
 
 export interface ScheduleSettings {
+  min_rest_days?: number
+  weekly_watch_cap?: number
   horizon_weeks: number
   include_weekends: boolean
   weekday_rotation_anchor: number
@@ -137,11 +142,12 @@ export interface LeaveRange {
 // agree everywhere. With NO leave this reduces exactly to the C2 available_from
 // check → C2 behaviour byte-identical (freeze-safe).
 export function makeAvailability(crew: Crew[], leave: LeaveRange[]): (id: string, d: string) => boolean {
+  const people = new Map(crew.map(c => [c.id, c]))
   const availMap = new Map(crew.map((c) => [c.id, c.available_from]))
   const leaveByCrew = new Map<string, LeaveRange[]>()
   for (const l of leave) { const arr = leaveByCrew.get(l.crew_id) ?? []; arr.push(l); leaveByCrew.set(l.crew_id, arr) }
   return (id: string, d: string) =>
-    (availMap.get(id) ?? '') <= d && !(leaveByCrew.get(id) ?? []).some((l) => d >= l.start && d <= l.end)
+    !signedOff(people.get(id) ?? {}, d) && (availMap.get(id) ?? '') <= d && !(leaveByCrew.get(id) ?? []).some((l) => d >= l.start && d <= l.end)
 }
 
 export interface PlanInput {

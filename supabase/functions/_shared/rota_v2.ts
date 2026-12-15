@@ -1,5 +1,7 @@
 // V2: lane membership restricts candidacy; one vessel-wide ledger tracks service.
-import { addDays, isoWeekday, zeroEntry, updateLedger, selectionCost, computeFairnessScore, type Ledger, type LedgerEntry } from './fairness_engine.ts'
+import { restConflict, signedOff } from './duty_rules.ts'
+import { W_WEEKDAY, W_FRIDAY, W_WEEKEND, EPSILON, K } from './fairness_constants.ts'
+import { burden, addDays, isoWeekday, zeroEntry, updateLedger, selectionCost, computeFairnessScore, type Ledger, type LedgerEntry } from './fairness_engine.ts'
 import { makeAvailability, type Crew, type LeaveRange, type CharterRange, type ScheduleSettings, type PlannedAssignment } from './schedule_engine.ts'
 import { pinnedCrewForBlock, type EnginePin } from './watch_pins.ts'
 
@@ -10,7 +12,7 @@ export const DEPARTMENTS = ['deck', 'interior', 'engineering', 'officer'] as con
 // compare, no year/week arithmetic, and no week-53 edge to get wrong.
 export const isoWeekKey = (date: string) => addDays(date, 1 - isoWeekday(date))
 export interface RotaLane { id: string; label: string; departments: string[]; position: number }
-export interface Opportunity { crew_id: string; watch_date: string; estimated?: boolean }
+export interface Opportunity { crew_id: string; watch_date: string; estimated?: boolean; lane_ids?: string[] }
 export interface ScheduleVersion { id: string; start_date: string; end_date: string; generated_at: string; engine_version?: number }
 export interface HistoricalAssignment extends PlannedAssignment { schedule_id: string }
 export interface HistoricalOpportunity extends Opportunity { schedule_id: string }
@@ -82,18 +84,47 @@ export function addOpportunity(ledger: Ledger, o: Opportunity) {
   else { e.weekday_opportunities++; if (wd === 5) e.friday_opportunities++ }
 }
 
+// A duty earns expected points only for the people who could cover its
+// lane on that date. Earlier snapshots only recorded the vessel-wide pool.
+function weight(date: string, extra?: (date: string) => number) {
+  const wd = isoWeekday(date)
+  return (wd >= 6 ? W_WEEKEND : wd === 5 ? W_FRIDAY : W_WEEKDAY) + (extra?.(date) ?? 0)
+}
+export const balanceOf = (entry: LedgerEntry) => burden(entry) - (entry.expected ?? burden(entry))
+function accrue(ledger: Ledger, ids: string[], points: number) {
+  for (const id of ids) {
+    const e = ledger[id] ??= zeroEntry(id)
+    e.expected = (e.expected ?? burden(e)) + points / ids.length
+  }
+}
+
 export function replayGlobal(seed: Ledger, assignments: PlannedAssignment[], opportunities: Opportunity[], specialExtra?: (date: string) => number): Ledger {
   const ledger: Ledger = Object.fromEntries(Object.entries(seed).map(([id, e]) => [id, { ...e }]))
+  // Legacy opening totals have no daily pools. Allocate their existing
+  // burden proportionally to their recorded opportunities once, on replay.
+  const opening = Object.values(ledger).filter(e => e.expected === undefined && e.weekday_opportunities + e.weekend_opportunities > 0)
+  const total = opening.reduce((sum,e) => sum + burden(e),0)
+  const count = opening.reduce((sum,e) => sum + e.weekday_opportunities + e.weekend_opportunities,0)
+  for (const e of opening) e.expected = total * (e.weekday_opportunities + e.weekend_opportunities) / count
   const seen = new Set<string>()
   for (const o of opportunities) {
     const key = `${o.crew_id}:${o.watch_date}`
     if (!seen.has(key)) { addOpportunity(ledger, o); seen.add(key) }
+  }
+  const pools = new Map<string, Map<string, Opportunity>>()
+  for (const o of opportunities) {
+    const pool = pools.get(o.watch_date) ?? new Map<string, Opportunity>()
+    if (!pool.has(o.crew_id) || o.lane_ids) pool.set(o.crew_id, o)
+    pools.set(o.watch_date, pool)
   }
   seen.clear()
   for (const a of [...assignments].sort((a, b) => cmp(a.watch_date, b.watch_date) || cmp(a.crew_id, b.crew_id))) {
     const key = `${a.crew_id}:${a.watch_date}`
     if (seen.has(key)) continue
     seen.add(key)
+    const pool = [...(pools.get(a.watch_date)?.values() ?? [])]
+      .filter(o => !o.lane_ids || o.lane_ids.includes(a.lane_id)).map(o => o.crew_id)
+    accrue(ledger, [...new Set([...pool, a.crew_id])], weight(a.watch_date, specialExtra))
     updateLedger({ id: a.lane_id, kind: 'dept', department: null, pool: [] }, a.crew_id, a.watch_date, a.day_type, a.is_friday, ledger, specialExtra?.(a.watch_date) ?? 0)
   }
   return ledger
@@ -145,6 +176,14 @@ export function canonicalHistory(versions: ScheduleVersion[], assignments: Histo
 
 export function globalScores(ledger: Ledger, ids: string[]) {
   const entries = [...new Set(ids)].sort(cmp).map(id => ledger[id] ?? zeroEntry(id))
+  if (entries.some(e => e.expected !== undefined)) {
+    const spread = Math.max(EPSILON, Math.sqrt(entries.reduce((sum,e) => sum + balanceOf(e)**2, 0) / Math.max(1, entries.filter(e => e.weekday_opportunities + e.weekend_opportunities).length)))
+    return entries.map(e => {
+      const deviation = Number(balanceOf(e).toFixed(8))
+      return { ...e, deviation, balance: deviation > 0 ? 'over' : deviation < 0 ? 'under' : 'balanced',
+        fairness_score: e.weekday_opportunities + e.weekend_opportunities ? Math.max(0,100 - K * Math.abs(deviation) / spread) : null }
+    })
+  }
   return computeFairnessScore(entries).map(s => ({
     ...(ledger[s.crew_id] ?? zeroEntry(s.crew_id)),
     fairness_score: (ledger[s.crew_id]?.weekday_opportunities ?? 0) + (ledger[s.crew_id]?.weekend_opportunities ?? 0) > 0 ? s.score : null,
@@ -152,7 +191,7 @@ export function globalScores(ledger: Ledger, ids: string[]) {
   }))
 }
 
-export function planGlobal(input: { startDate: string; settings: ScheduleSettings; lanes: RotaLane[]; crew: Crew[]; base: Ledger; leave?: LeaveRange[]; charters?: CharterRange[]; endDate?: string | null; pins?: EnginePin[]; retained?: { assignments: PlannedAssignment[]; opportunities: Opportunity[] }; weekdayWeeks?: string[]; lastFriday?: Record<string, string>; weekdayHistory?: string[]; specialExtra?: (date: string) => number }) {
+export function planGlobal(input: { stoodBefore?: Set<string>; startDate: string; settings: ScheduleSettings; lanes: RotaLane[]; crew: Crew[]; base: Ledger; leave?: LeaveRange[]; charters?: CharterRange[]; endDate?: string | null; pins?: EnginePin[]; retained?: { assignments: PlannedAssignment[]; opportunities: Opportunity[] }; weekdayWeeks?: string[]; lastFriday?: Record<string, string>; weekdayHistory?: string[]; specialExtra?: (date: string) => number }) {
   const lanes = [...input.lanes].sort((a, b) => a.position - b.position || cmp(a.id, b.id))
   const ledger: Ledger = Object.fromEntries(Object.entries(input.base).map(([id, e]) => [id, { ...e }]))
   const end = generationEnd(input.startDate, input.settings.horizon_weeks, input.endDate)
@@ -188,6 +227,9 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
   // Who stood which date in THIS run — carries the Friday-to-weekend exclusion
   // across the block loop; dates before the window come from the ledger instead.
   const stood = new Set<string>()
+  const modern = input.settings.min_rest_days != null
+  const projected = replayGlobal(input.base, input.retained?.assignments ?? [], input.retained?.opportunities ?? [], input.specialExtra)
+  const fixed = new Set(input.retained?.assignments.map(a => a.crew_id + ':' + a.watch_date))
   const structure = input.settings.weekend_structure ?? 'per_day'
   // The Monday rule reads the weekend BEFORE it. Planning no longer runs in date
   // order, so `last_weekend_date` on the live ledger may already have been moved
@@ -215,6 +257,26 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
       .filter(d => d >= input.startDate && d <= end)
       .sort((a, b) => scarcity(a) - scarcity(b) || cmp(a, b)))
   }
+  const blockDays = (date: string) => {
+    const wd = isoWeekday(date)
+    const length = structure === 'fri_sat_sun_block' && wd === 5 ? 3 : structure !== 'per_day' && wd === 6 ? 2 : 1
+    return Array.from({length}, (_,i) => addDays(date,i)).filter(scheduled)
+  }
+  // Reserve whole fixed blocks before any automatic choice.
+  const reserved = new Set<string>()
+  for (const d of orderedDates) {
+    if (!scheduled(d) || reserved.has(d)) continue
+    const days = blockDays(d)
+    days.forEach(day => reserved.add(day))
+    for (const lane of lanes) {
+      const id = pinnedCrewForBlock(pins, lane.id, days)
+      if (id) days.forEach(day => fixed.add(id + ':' + day))
+    }
+  }
+  const conflict = (id: string, days: string[]) => restConflict(days, d => {
+    const key = id + ':' + d
+    return stood.has(key) || fixed.has(key) || !!input.stoodBefore?.has(key) || input.base[id]?.last_watch_date === d
+  }, input.settings)
   // fairness.md rule 1c: at most one weekday watch per crew member per ISO
   // week. Keyed `crewId:weekMonday`. Seeded with the weeks already spoken for
   // OUTSIDE this window — history behind it, a retained tail ahead of it — so
@@ -272,8 +334,7 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
   for (const date of orderedDates) {
     if (!scheduled(date) || covered.has(date)) continue
     const wd = isoWeekday(date)
-    const length = structure === 'fri_sat_sun_block' && wd === 5 ? 3 : structure !== 'per_day' && wd === 6 ? 2 : 1
-    const days = Array.from({ length }, (_, i) => addDays(date, i)).filter(scheduled)
+    const days = blockDays(date)
     const blockPools = pools.map(pool => pool.filter(id => days.every(d => available(id, d))))
     // Who the captain fixed to each lane for this block. A pin overrides pool
     // membership and availability — it was made deliberately, and anything it
@@ -283,8 +344,19 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
     // The pinned crew member gains the opportunity too: they were available to
     // stand it, and without the denominator the burden rate is meaningless.
     for (const id of new Set([...blockPools.flat(), ...pinnedHere])) for (const d of days) {
-      const o = { crew_id: id, watch_date: d }
+      const o: Opportunity = { crew_id: id, watch_date: d }
+      if (modern) o.lane_ids = lanes.filter((_,i) => blockPools[i].includes(id) || blockPins[i] === id).map(l => l.id)
       opportunities.push(o); addOpportunity(ledger, o)
+    }
+    const blockWeight = days.reduce((sum,d) => sum + weight(d,input.specialExtra),0)
+    const shares = blockPools.map((pool,i) => [...new Set([...pool, ...(blockPins[i] ? [blockPins[i]!] : [])])])
+    if (modern) {
+      for (const pool of shares) accrue(projected, pool, blockWeight)
+      for (const id of pinnedHere) {
+        const person = input.crew.find(c => c.id === id)!
+        const problem = conflict(id,days)
+        if (problem || days.some(d => signedOff(person,d))) throw new Error('Fixed watch on ' + date + ': ' + (problem ?? 'Crew signed off'))
+      }
     }
     const dayType = wd >= 6 ? 'weekend' : 'weekday'
     const flat = participants.every(id => !(ledger[id]?.[dayType === 'weekend' ? 'weekend_watches' : 'weekday_watches']))
@@ -369,7 +441,7 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
     })()
     const fridayTurns = (e: LedgerEntry) => Math.floor(e.friday_watches - e.friday_opportunities * fridayRate + 0.5 + 1e-9)
     type Candidate = { id: string; relaxed: number; adjacent: number; sameWeekday: number; relaxedKind: 'monday' | 'friday' | 'week' | null; fridayTurn: number; fridayQueue: string; cost: number; total: number; scarce: number; last: string; consecutive: number }
-    const compare = (a: Candidate, b: Candidate) => a.relaxed - b.relaxed || a.adjacent - b.adjacent || a.fridayTurn - b.fridayTurn || cmp(a.fridayQueue, b.fridayQueue) || a.sameWeekday - b.sameWeekday || a.cost - b.cost || priorityOf(a.id) - priorityOf(b.id) || a.total - b.total || a.scarce - b.scarce || cmp(a.last, b.last) || a.consecutive - b.consecutive || tieRank.get(a.id)! - tieRank.get(b.id)!
+    const compare = (a: Candidate, b: Candidate) => a.relaxed - b.relaxed || a.adjacent - b.adjacent || (modern ? a.cost - b.cost : 0) || a.fridayTurn - b.fridayTurn || cmp(a.fridayQueue, b.fridayQueue) || a.sameWeekday - b.sameWeekday || a.cost - b.cost || priorityOf(a.id) - priorityOf(b.id) || a.total - b.total || a.scarce - b.scarce || cmp(a.last, b.last) || a.consecutive - b.consecutive || tieRank.get(a.id)! - tieRank.get(b.id)!
     const rank = (id: string): Candidate => {
       const e = ledger[id] ?? zeroEntry(id)
       // At most one exclusion is ever in force: a Monday is never a weekend day.
@@ -395,7 +467,9 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
         // Equal turns -> back of the queue. Silvio stood 18 Dec, so on 25 Dec
         // he sorts behind everyone whose last Friday is older, which is what
         // stopped two Fridays running. Empty = never stood one = first.
-        fridayQueue: wd === 5 ? (lastFriday[id] ?? '') : '',
+        fridayQueue: modern && (wd === 5 || wd >= 6)
+          ? ((wd === 5 ? lastFriday[id] : e.last_weekend_date) ?? input.crew.find(c => c.id === id)?.available_from ?? '')
+          : wd === 5 ? (lastFriday[id] ?? '') : '',
         // Weekday variety: prefer someone who is not already on this weekday in
         // the surrounding weeks. Zero on Fri/Sat/Sun and for blocks.
         // Only among candidates who break no rule: when a rule has to bend (a
@@ -407,13 +481,14 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
         // so a clean candidate's ranking is untouched by it.
         adjacent: (mondayAfterWeekend || fridayIntoWeekend || weekdayRepeat) && standsNextTo(id) ? 1 : 0,
         relaxedKind: mondayAfterWeekend ? 'monday' as const : fridayIntoWeekend ? 'friday' as const : weekdayRepeat ? 'week' as const : null,
-        cost: days.reduce((sum, d) => sum + selectionCost(e, d, isoWeekday(d) >= 6 ? 'weekend' : 'weekday', isoWeekday(d) === 5), 0),
+        cost: modern ? Number(balanceOf(projected[id]).toFixed(8)) : days.reduce((sum, d) => sum + selectionCost(e, d, isoWeekday(d) >= 6 ? 'weekend' : 'weekday', isoWeekday(d) === 5), 0),
         total: e.total_watches, scarce: wd >= 6 ? e.weekend_watches : wd === 5 ? e.friday_watches : 0,
         last: e.last_watch_date ?? '', consecutive: e.consecutive_run,
       }
     }
+    const restBlocked = new Set([...new Set(blockPools.flat())].filter(id => conflict(id,days)))
     const candidates = blockPools.map(pool => {
-      const ranked = pool.map(rank).sort(compare)
+      const ranked = pool.filter(id => !restBlocked.has(id)).map(rank).sort(compare)
       // With at most N lanes only N-1 people can be occupied elsewhere. Keeping
       // the N best in each constraint class preserves the optimal matching.
       // Back-to-back is its own class too, so a non-adjacent relaxed candidate is
@@ -426,6 +501,7 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
     let best: Match | null = null
     const better = (a: Match, b: Match) => {
       if (a.filled !== b.filled) return a.filled > b.filled
+      if (modern && Math.abs(a.cost - b.cost) > 1e-9) return a.cost < b.cost
       if (a.relaxed !== b.relaxed) return a.relaxed < b.relaxed
       if (a.adjacent !== b.adjacent) return a.adjacent < b.adjacent
       if (Math.abs(a.cost - b.cost) > 1e-9) return a.cost < b.cost
@@ -458,19 +534,24 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
     // begins, so no other lane can take them that day.
     search([], new Set(pinnedHere), 0, 0, 0)
     const result = best as Match | null
+    if (modern) shares.forEach((pool,i) => {
+      // An unfilled lane creates no duty and consequently no debt.
+      if (!result?.picks[i]) accrue(projected,pool,-blockWeight)
+    })
     for (const d of days) {
       covered.add(d)
       lanes.forEach((lane, i) => {
         const c = result?.picks[i]
         if (c) {
           const a: PlannedAssignment = { lane_id: lane.id, crew_id: c.id, watch_date: d, day_type: isoWeekday(d) >= 6 ? 'weekend' : 'weekday', is_friday: isoWeekday(d) === 5 }
-          assignments.push(a)
+          if (modern) updateLedger({id:lane.id,kind:'dept',department:null,pool:[]}, c.id,d,a.day_type,a.is_friday,projected,input.specialExtra?.(d) ?? 0)
+        assignments.push(a)
           stood.add(c.id + ':' + d)
           if (a.is_friday && (!lastFriday[c.id] || d > lastFriday[c.id])) lastFriday[c.id] = d
           for (const w of blockWeeks) weekdayWeeks.add(c.id + ':' + w)
           updateLedger({ id: lane.id, kind: 'dept', department: null, pool: blockPools[i] }, c.id, d, a.day_type, a.is_friday, ledger, input.specialExtra?.(d) ?? 0)
         }
-        events.push({ lane_id: lane.id, crew_id: c?.id ?? null, watch_date: d, reason_code: !c ? 'no_eligible_crew' : blockPins[i] ? 'fixed_watch' : c.relaxedKind ? `constraint_relaxed_${c.relaxedKind}_exclusion` : 'global_fairness_match', detail: { scope: 'vessel', block_days: days, pool: blockPools[i], pinned: !!blockPins[i], candidates: candidates[i].map(c => ({ crew_id: c.id, cost: c.cost, monday_relaxed: c.relaxedKind === 'monday', friday_relaxed: c.relaxedKind === 'friday', week_relaxed: c.relaxedKind === 'week', back_to_back: !!c.adjacent })), selected_cost: c?.cost ?? null, matched_lanes: result?.filled, relaxed: !!c?.relaxed, back_to_back: !!c?.adjacent } })
+        events.push({ lane_id: lane.id, crew_id: c?.id ?? null, watch_date: d, reason_code: !c ? (blockPools[i].length && blockPools[i].every(id => restBlocked.has(id)) ? 'rest_limit' : 'no_eligible_crew') : blockPins[i] ? 'fixed_watch' : c.relaxedKind ? `constraint_relaxed_${c.relaxedKind}_exclusion` : 'global_fairness_match', detail: { scope: 'vessel', ...(modern ? { weighted_balance: c?.cost ?? null, rest_checked: true } : {}), block_days: days, pool: blockPools[i], pinned: !!blockPins[i], candidates: candidates[i].map(c => ({ crew_id: c.id, cost: c.cost, monday_relaxed: c.relaxedKind === 'monday', friday_relaxed: c.relaxedKind === 'friday', week_relaxed: c.relaxedKind === 'week', back_to_back: !!c.adjacent })), selected_cost: c?.cost ?? null, matched_lanes: result?.filled, relaxed: !!c?.relaxed, back_to_back: !!c?.adjacent } })
       })
     }
   }
@@ -507,6 +588,6 @@ export function planGlobal(input: { startDate: string; settings: ScheduleSetting
   // Someone may appear only in the retained tail — a lane they no longer belong
   // to, or a watch stood under a since-retired configuration. They are still
   // carrying it, so they are still scored.
-  const scoredParticipants = [...new Set([...participants, ...retainedAssignments.map(a => a.crew_id), ...retainedOpportunities.map(o => o.crew_id)])].sort(cmp)
+  const scoredParticipants = [...new Set([...participants, ...(modern ? Object.keys(scored) : []), ...retainedAssignments.map(a => a.crew_id), ...retainedOpportunities.map(o => o.crew_id)])].sort(cmp)
   return { start_date: input.startDate, end_date: end, horizon_weeks: horizon, assignments, opportunities, events, ledger: scored, scores: globalScores(scored, scoredParticipants), gaps: events.filter(e => !e.crew_id) }
 }

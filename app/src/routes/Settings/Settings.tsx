@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabase'
 import { queryClient } from '../../lib/queryClient'
 import { useAuth } from '../../auth/AuthGate'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
+import { previewPins } from './fixedWatches'
 import { CrewManager } from './CrewManager'
 import { CharterManager } from './CharterManager'
 import { PrintEditor } from './PrintEditor'
@@ -89,7 +90,17 @@ export default function Settings() {
   async function regenerate() {
     setRegenerating(true); setError(null)
     try {
-      const { data, error } = await supabase.functions.invoke<{ requires_pin_consent?: boolean }>('generate-schedule', { body: { regenerate: true } })
+      const preview = await previewPins(true)
+      if (preview.manual_dates?.length && !window.confirm('Replace manual watches on ' + preview.manual_dates.join(', ') + '?')) {
+        setRegenerating(false)
+        return
+      }
+      const { data, error } = await supabase.functions.invoke<{ requires_pin_consent?: boolean; requires_manual_consent?:boolean }>('generate-schedule', { body: { regenerate: true, confirm_manual_revision: preview.manual_dates?.length ? preview.revision : undefined } })
+      if (data?.requires_manual_consent) {
+        setError('Manual watches changed. Review them before regenerating.')
+        setRegenerating(false)
+        return
+      }
       if (error) throw error
       // docs/fixed-watches.md — a pin still awaiting consent refuses the run.
       if (data?.requires_pin_consent) {

@@ -1,3 +1,5 @@
+import { useDashboardData } from '../Dashboard/useDashboardData'
+import { watchConflict } from '../Dashboard/conflicts'
 // LeaveManager (C3) — captain-managed DATED per-crew leave in /settings. Leave is
 // Charter Mode scoped to one crew member: their booked leave dates are removed from
 // THEIR opportunity denominator (standing preserved) and they aren't scheduled then;
@@ -29,6 +31,7 @@ const fmt = (d: string) => format(parseISO(d), 'd MMM yyyy')
 export function LeaveManager() {
   const { profile } = useAuth()
   const vesselId = profile?.vessel_id ?? undefined
+  const {data:rota} = useDashboardData(vesselId)
   const qc = useQueryClient()
   const leaveKey = ['crew_leave', vesselId]
 
@@ -69,7 +72,7 @@ export function LeaveManager() {
     return () => window.clearTimeout(t)
   }, [justSaved])
   const crewName = (id: string) => crew?.find((c) => c.id === id)?.full_name ?? 'crew'
-  const invalidate = () => { qc.invalidateQueries({ queryKey: leaveKey }); qc.invalidateQueries({ queryKey: ['dashboard', vesselId] }) }
+  const invalidate = () => { qc.invalidateQueries({queryKey:['vessel-name',vesselId]}); qc.invalidateQueries({ queryKey: leaveKey }); qc.invalidateQueries({ queryKey: ['dashboard', vesselId] }) }
 
   // This crew member's booked leave: shaded in the picker, checked for overlap.
   const crewLeave = useMemo(
@@ -119,6 +122,7 @@ export function LeaveManager() {
       </div>
       <p className="mt-ws-2 text-ws-sm text-ws-text-muted">Book dated leave for a crew member — they won't be scheduled those days, and their fairness standing is preserved (the leave days don't count for or against them). For a blanket "off the watch schedule", use the eligibility toggle instead. Applies on the next regeneration.</p>
 
+      {rota?.assignments.filter(a => watchConflict(rota,a) === 'On leave').map(a => <p role="alert" key={a.lane_id+a.watch_date} className="mt-ws-2 text-ws-sm text-ws-alert">{rota.crewById.get(a.crew_id)?.full_name} is on watch during leave on {a.watch_date}. Reassign on the dashboard or regenerate.</p>)}
       <form ref={form} onSubmit={(e) => { e.preventDefault(); if (!busy && canSave) saveM.mutate() }} className="mt-ws-4 flex flex-wrap items-end gap-ws-2 rounded-ws-sm border border-ws-line bg-ws-steel-2 p-ws-3">
         {editing && <p className="basis-full text-ws-sm text-ws-gold">Editing booked leave</p>}
         <fieldset disabled={busy} className="contents">

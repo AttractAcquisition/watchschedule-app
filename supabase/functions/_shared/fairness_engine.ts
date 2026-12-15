@@ -16,6 +16,7 @@ export type DayType = 'weekday' | 'weekend'
 
 // One fairness_ledger row (per lane, per crew) — backend.md §2.
 export interface LedgerEntry {
+  expected?: number
   crew_id: string
   total_watches: number
   weekday_watches: number
