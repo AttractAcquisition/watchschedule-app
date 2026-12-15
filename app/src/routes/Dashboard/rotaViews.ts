@@ -92,7 +92,7 @@ export function crewRows(data: DashboardData, start: string, end: string): CrewR
   }
   // Everyone who can stand a watch, plus anyone holding one in the span (a
   // crew member since made ineligible still stood what they stood).
-  const ids = new Set([...data.crew.filter((c) => c.eligible).map((c) => c.id), ...mine.keys()])
+  const ids = new Set([...data.crew.filter((c) => c.eligible && (!c.signed_off_on || c.signed_off_on >= start)).map((c) => c.id), ...mine.keys()])
   return [...ids]
     .map((id) => {
       const c = data.crewById.get(id)

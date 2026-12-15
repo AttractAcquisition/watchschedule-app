@@ -12,6 +12,7 @@ import { useAuth } from '../../auth/AuthGate'
 import { useDashboardData } from './useDashboardData'
 import { FairnessPanel } from './FairnessPanel'
 import { WatchCalendar } from './WatchCalendar'
+import { watchConflict } from './conflicts'
 import { AssignmentEditor, type EditorTarget } from './AssignmentEditor'
 import { RecordPastWatch } from './RecordPastWatch'
 import { RegenerateButton } from './RegenerateButton'
@@ -39,7 +40,7 @@ export default function Dashboard() {
   const { data: vessel } = useQuery({
     queryKey: ['vessel-name', vesselId],
     enabled: !!vesselId,
-    queryFn: async () => (await supabase.from('vessels').select('name,crew_change_warning_dismissed_at,settings_change_warning_dismissed_at,schedule_coverage_warning_dismissed_at').eq('id', vesselId!).maybeSingle()).data,
+    queryFn: async () => (await supabase.from('vessels').select('name,leave_changed_at,leave_warning_dismissed_at,crew_change_warning_dismissed_at,settings_change_warning_dismissed_at,schedule_coverage_warning_dismissed_at').eq('id', vesselId!).maybeSingle()).data,
     staleTime: 60_000,
   })
   const vesselName = vessel?.name ?? 'Vessel'
@@ -61,12 +62,13 @@ export default function Dashboard() {
   // Stamps only the sources currently showing, so acknowledging a crew change
   // never hides a later settings change (or the reverse).
   const dismissUnappliedNotice = useMutation({
-    mutationFn: async (sources: { crew: boolean; settings: boolean }) => {
+    mutationFn: async (sources: { crew: boolean; settings: boolean; leave: boolean }) => {
       if (!vesselId) throw new Error('No vessel')
       const now = new Date().toISOString()
       const patch = {
-        ...(sources.crew ? { crew_change_warning_dismissed_at: now } : {}),
-        ...(sources.settings ? { settings_change_warning_dismissed_at: now } : {}),
+        ...(sources.leave ? { leave_warning_dismissed_at: vessel?.leave_changed_at ?? now } : {}),
+        ...(sources.crew ? { crew_change_warning_dismissed_at: latestCrewChange ?? now } : {}),
+        ...(sources.settings ? { settings_change_warning_dismissed_at: data?.settingsUpdatedAt ?? now } : {}),
       }
       const { error } = await supabase.from('vessels').update(patch).eq('id', vesselId)
       if (error) throw error
@@ -134,17 +136,24 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {(crewChanged || settingsChanged) && (
+      {data.assignments.filter(a => watchConflict(data,a)).map(a => (
+        <button key={a.lane_id+a.watch_date} type="button" className="block rounded-ws-sm border border-ws-alert p-ws-3 text-left text-ws-sm text-ws-alert" onClick={() => setEditing({date:a.watch_date,laneId:a.lane_id,laneLabel:data.lanes.find(l => l.id===a.lane_id)?.label ?? 'Watch'})}>
+          {a.watch_date} · {data.crewById.get(a.crew_id)?.full_name} · {watchConflict(data,a)} — Review assignment
+        </button>
+      ))}
+      {(['crew','settings','leave'] as const).filter(k => k === 'crew' ? crewChanged : k === 'settings' ? settingsChanged : unapplied(vessel?.leave_changed_at ?? null,vessel?.leave_warning_dismissed_at)).map(k => (
+        <section key={k}>
         <div className="relative flex items-start gap-ws-2 rounded-ws-sm border border-ws-warn bg-ws-steel-2 p-ws-3 pr-ws-11">
           <div className="flex items-start gap-ws-2">
             <AlertTriangle className="mt-ws-1 h-4 w-4 shrink-0 text-ws-warn" strokeWidth={1.5} aria-hidden />
             <p className="text-ws-sm text-ws-text">
-              {crewChanged && settingsChanged ? 'Crew and watch settings have changed' : settingsChanged ? 'Watch settings have changed' : 'Crew has changed'} since the last generation — regenerate to update the schedule.
+              {k === 'settings' ? 'Watch settings have changed' : k === 'leave' ? 'Leave has changed' : 'Crew has changed'} since the last generation — regenerate to update the schedule.
             </p>
           </div>
-          <button type="button" onClick={() => dismissUnappliedNotice.mutate({ crew: crewChanged, settings: settingsChanged })} disabled={dismissUnappliedNotice.isPending} aria-label="Dismiss regeneration notice" className="absolute right-ws-2 top-ws-2 flex h-8 w-8 items-center justify-center rounded-ws-sm text-ws-text-muted transition-all hover:bg-ws-steel-3 hover:text-ws-text disabled:opacity-50"><X className="h-4 w-4" strokeWidth={1.5} aria-hidden /></button>
+          <button type="button" onClick={() => dismissUnappliedNotice.mutate({ crew:k==='crew', settings:k==='settings', leave:k==='leave' })} disabled={dismissUnappliedNotice.isPending} aria-label={`Dismiss ${k} notice`} className="absolute right-ws-2 top-ws-2 flex h-8 w-8 items-center justify-center rounded-ws-sm text-ws-text-muted transition-all hover:bg-ws-steel-3 hover:text-ws-text disabled:opacity-50"><X className="h-4 w-4" strokeWidth={1.5} aria-hidden /></button>
         </div>
-      )}
+        </section>
+      ))}
 
       <WatchCalendar
         data={data}

@@ -191,7 +191,16 @@ export async function loadGlobalBase(admin: Admin, vesselId: string, before: str
   const weekdayHistory = [...new Set([...imported.assignments, ...past.assignments]
     .filter(a => a.watch_date >= varietyFrom && a.watch_date < before && isoWeekday(a.watch_date) <= 4)
     .map(a => a.crew_id + ':' + a.watch_date))].sort()
-  return { ledger, estimated, legacySnapshots, stoodBefore, retained, weekdayWeeks: [...weekdayWeeks].sort(), lastFriday, weekdayHistory }
+  // Physical duties survive a fairness reset, but not a cleared calendar.
+  const visible = (scheduleRows as ScheduleVersion[]).filter(s => !clearedAt || s.generated_at > clearedAt)
+  const physical = canonicalHistory(visible, assignments, [], before, windowEnd)
+  for (const a of [...physical.assignments,...physical.retainedAssignments]) {
+    if (unpaused(a)) stoodBefore.add(a.crew_id + ':' + a.watch_date)
+  }
+  const manualDates = windowEnd ? [...new Set(canonicalHistory(visible, assignments, [], '9999-12-31').assignments
+    .filter(a => a.watch_date >= before && a.watch_date <= windowEnd && (a as HistoricalAssignment & {is_manual?:boolean}).is_manual)
+    .map(a => a.watch_date))].sort() : []
+  return { manualDates, ledger, estimated, legacySnapshots, stoodBefore, retained, weekdayWeeks: [...weekdayWeeks].sort(), lastFriday, weekdayHistory }
 }
 
 /**

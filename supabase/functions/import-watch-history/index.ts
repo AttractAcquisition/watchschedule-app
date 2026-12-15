@@ -178,7 +178,7 @@ Deno.serve(async req => {
       ...inputs.lanes.flatMap(l => inputs.crew.filter(c => c.eligible && c.department && l.departments.includes(c.department)).map(c => c.id)),
       ...records.map(r => r.crew_id),
     ])]
-    const scores = globalScores(patched.ledger, participants)
+    const scores = globalScores(patched.ledger, [...participants,...Object.keys(patched.ledger)])
 
     const summary = {
       imported: records.length,

@@ -9,14 +9,16 @@ import { DEPARTMENTS, type Department } from '../../lib/classifyDepartment'
 import type { Database } from '../../types/db'
 
 type Reason = Database['public']['Enums']['ineligibility_reason']
-export type CrewMember = Pick<Database['public']['Tables']['crew_members']['Row'], 'id' | 'full_name' | 'position' | 'department' | 'eligible' | 'ineligible_reason' | 'ineligible_note' | 'available_from'>
-export type CrewPatch = Partial<Pick<CrewMember, 'full_name' | 'position' | 'department' | 'eligible' | 'ineligible_reason' | 'ineligible_note' | 'available_from'>>
+export type CrewMember = Pick<Database['public']['Tables']['crew_members']['Row'], 'id' | 'full_name' | 'position' | 'department' | 'eligible' | 'ineligible_reason' | 'ineligible_note' | 'available_from' | 'signed_off_on'>
+export type CrewPatch = Partial<Pick<CrewMember, 'full_name' | 'position' | 'department' | 'eligible' | 'ineligible_reason' | 'ineligible_note' | 'available_from' | 'signed_off_on'>>
 
 const DEPT_LABEL: Record<Department, string> = { deck: 'Deck', interior: 'Interior', engineering: 'Engineering', officer: 'Officer' }
 const REASON_LABEL: Record<Reason, string> = { leave: 'On leave', sick: 'Sick', training: 'Training / junior', role_exempt: 'Role exempt', other: 'Other' }
 const REASONS = Object.keys(REASON_LABEL) as Reason[]
 
 export function CrewRow({ member, onSave, onDelete, busy }: { member: CrewMember; onSave: (id: string, patch: CrewPatch) => void; onDelete: (id: string) => void; busy: boolean }) {
+  const [departing,setDeparting] = useState(false)
+  const [lastDay,setLastDay] = useState(format(new Date(),'yyyy-MM-dd'))
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(member.full_name)
   const [position, setPosition] = useState(member.position)
@@ -85,15 +87,27 @@ export function CrewRow({ member, onSave, onDelete, busy }: { member: CrewMember
             <td className="px-ws-3 py-ws-3 text-ws-text-muted">{member.position}</td>
             <td className="px-ws-3 py-ws-3 text-ws-text-muted">{DEPT_LABEL[member.department]}</td>
             <td className="px-ws-3 py-ws-3">
-              {member.eligible ? (
+              {member.signed_off_on ? <span>Last day {member.signed_off_on}</span> : member.eligible ? (
                 <button type="button" onClick={() => setMarkingIneligible(true)} aria-label={`Change watch eligibility for ${member.full_name}`} title="Change watch eligibility" className="text-ws-xs font-medium text-ws-seagreen transition-colors hover:text-ws-gold">On watch</button>
               ) : (
                 <button type="button" onClick={() => onSave(member.id, { eligible: true, ineligible_reason: null, ineligible_note: null })} aria-label={`Mark ${member.full_name} as on watch`} title="Mark as on watch" className="text-ws-xs text-ws-text-muted transition-colors hover:text-ws-gold">Off watch{member.ineligible_reason ? ` · ${REASON_LABEL[member.ineligible_reason]}` : ''}</button>
               )}
             </td>
             <td className="px-ws-3 py-ws-3 font-mono text-ws-xs text-ws-text-muted">{format(parseISO(member.available_from), 'd MMM yyyy')}</td>
-            <td className="px-ws-3 py-ws-2"><div className="flex justify-end gap-ws-1"><button type="button" onClick={() => setEditing(true)} aria-label={`Edit ${member.full_name}`} className="flex h-9 w-9 items-center justify-center rounded-ws-sm text-ws-text-muted hover:bg-ws-steel-2 hover:text-ws-text"><Pencil className="h-4 w-4" strokeWidth={1.5} aria-hidden /></button><button type="button" onClick={() => setConfirmDel(true)} aria-label={`Delete ${member.full_name}`} className="flex h-9 w-9 items-center justify-center rounded-ws-sm text-ws-text-muted hover:bg-ws-steel-2 hover:text-ws-alert"><Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden /></button></div></td>
+            <td className="px-ws-3 py-ws-2"><div className="flex justify-end gap-ws-1">
+              <button type="button" disabled={busy} className="text-ws-xs text-ws-gold" onClick={() => setDeparting(true)}>{member.signed_off_on ? 'Return' : 'Sign off'}</button>
+              <button type="button" onClick={() => setEditing(true)} aria-label={`Edit ${member.full_name}`} className="flex h-9 w-9 items-center justify-center rounded-ws-sm text-ws-text-muted hover:bg-ws-steel-2 hover:text-ws-text"><Pencil className="h-4 w-4" strokeWidth={1.5} aria-hidden /></button><button type="button" onClick={() => setConfirmDel(true)} aria-label={`Delete ${member.full_name}`} className="flex h-9 w-9 items-center justify-center rounded-ws-sm text-ws-text-muted hover:bg-ws-steel-2 hover:text-ws-alert"><Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden /></button></div></td>
           </tr>
+          {departing && <tr><td colSpan={6} className="p-ws-3">
+            {member.signed_off_on ? 'Resume service today or cancel a future departure. Previous off-watch preferences are retained.' :
+              <label>Last day aboard <input type="date" min={member.available_from} value={lastDay} className="bg-ws-steel" onChange={e => setLastDay(e.target.value)} /></label>}
+            <p>History stays intact. Review future watches on the dashboard.</p>
+            <button type="button" className="mr-ws-4 text-ws-gold" disabled={busy || (!member.signed_off_on && (!lastDay || lastDay < member.available_from))} onClick={() => {
+              onSave(member.id,{signed_off_on:member.signed_off_on ? null : lastDay})
+              setDeparting(false)
+            }}>Confirm {member.signed_off_on ? 'return' : 'sign-off'}</button>
+            <button type="button" onClick={() => setDeparting(false)}>Cancel</button>
+          </td></tr>}
           {markingIneligible && (
             <tr className="border-t border-ws-line bg-ws-steel-inset">
               <td colSpan={6} className="p-ws-3">
@@ -136,7 +150,7 @@ export function CrewRow({ member, onSave, onDelete, busy }: { member: CrewMember
             <div className="w-full max-w-sm rounded-ws-lg border border-ws-alert bg-ws-steel-2 p-ws-6 shadow-ws-lg">
               <p className="ws-eyebrow text-ws-alert">— Permanent deletion</p>
               <h3 id={`hard-delete-title-${member.id}`} className="mt-ws-1 font-display text-ws-md font-semibold text-ws-offwhite">Are you absolutely sure?</h3>
-              <p className="mt-ws-2 text-ws-sm text-ws-text-muted">This permanently deletes {member.full_name}, including their past watch assignments, fairness records, explanations, and leave records. This cannot be undone.</p>
+              <p className="mt-ws-2 text-ws-sm text-ws-text-muted">Only unused crew profiles can be deleted. If {member.full_name} has service records, choose Sign off instead.</p>
               <div className="mt-ws-5 flex justify-end gap-ws-3">
                 <button type="button" onClick={() => { setConfirmHardDelete(false); setConfirmDel(false) }} disabled={busy} className="rounded-ws-sm border border-ws-line-strong px-ws-4 py-ws-2 text-ws-sm text-ws-text hover:bg-ws-steel-3 disabled:opacity-60">Keep crew member</button>
                 <button type="button" onClick={() => { onDelete(member.id); setConfirmHardDelete(false); setConfirmDel(false) }} disabled={busy} className="rounded-ws-sm bg-ws-alert px-ws-4 py-ws-2 text-ws-sm font-semibold text-ws-offwhite hover:opacity-90 disabled:opacity-60">Permanently delete</button>

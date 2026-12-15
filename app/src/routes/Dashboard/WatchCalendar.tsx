@@ -1,3 +1,4 @@
+import { watchConflict } from './conflicts'
 // WatchCalendar — the generated schedule (frontend.md §4.5, branding.md §5
 // calendar cell). Month calendar; one row per active lane (Solo 1 / Dual 2 /
 // Triple 3). Cells show crew initials (mono); hover -> full name +
@@ -53,12 +54,12 @@ function Cell({ data, lane, date, scheduled, byKey, todayISO, compact, dense, on
     charter ? 'bg-ws-steel-inset' : weekend ? 'bg-ws-navy' : a ? 'bg-ws-steel-2' : 'bg-ws-steel-inset',
     friday && !charter ? 'border-l-2 border-l-ws-gold-dim' : '',
     isToday(date) ? 'border-t-2 border-t-ws-gold' : '',
-    a?.is_manual ? 'ring-1 ring-inset ring-ws-gold-dim' : '',
+    a && watchConflict(data,a) ? 'ring-2 ring-inset ring-ws-alert' : a?.is_manual ? 'ring-1 ring-inset ring-ws-gold-dim' : '',
     editable ? 'cursor-pointer transition-colors hover:bg-ws-steel-3' : '',
   ].join(' ')
 
   const resumes = charter ? format(addDays(parseISO(charter.end_date), 1), 'd MMM') : ''
-  const manual = a?.is_manual ? ' · changed by hand' : ''
+  const manual = a && watchConflict(data,a) ? ' · ' + watchConflict(data,a) : a?.is_manual ? ' · changed by hand' : ''
   const historical = !!data.schedule && ds < data.schedule.start_date
   const specialNote = special ? ` · ${special.name} (special day)` : ''
   const title = (charter ? `${charter.label ? charter.label + ' — ' : ''}Charter · resumes ${resumes}`

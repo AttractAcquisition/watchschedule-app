@@ -11,6 +11,7 @@
 // is a claim that can be reproduced rather than asserted. It REPORTS and never
 // applies — a cleanup pass that silently rearranged days would break the
 // per-day explanation the product is built on.
+import { restConflict } from './duty_rules.ts'
 import { burden, isoWeekday, addDays, type Ledger, type LedgerEntry } from './fairness_engine.ts'
 import { W_WEEKDAY, W_FRIDAY, W_WEEKEND } from './fairness_constants.ts'
 import { makeAvailability, type Crew, type LeaveRange, type ScheduleSettings, type PlannedAssignment } from './schedule_engine.ts'
@@ -56,6 +57,8 @@ function rateOf(b: number, opp: number, meanOpp: number) {
 }
 
 export function auditRota(input: {
+  outside?: Set<string>
+  fixed?: Set<string>
   assignments: PlannedAssignment[]
   ledger: Ledger
   crew: Crew[]
@@ -100,6 +103,7 @@ export function auditRota(input: {
   const burdenOf = new Map(rated.map(e => [e.crew_id, burden(e)]))
   const rateFor = (id: string, b: number) => {
     const e = input.ledger[id]
+    if (e?.expected !== undefined) return b - e.expected
     return e ? rateOf(b, oppOf(e), meanOpp) : 0
   }
   // Running sums let a candidate swap be scored in constant time: only two
@@ -123,6 +127,7 @@ export function auditRota(input: {
       for (const [l, who] of after.get(d) ?? []) if (who === id && !(d === date && l === laneId)) return true
       return false
     }
+    if (restConflict([date], d => on(d) || !!input.outside?.has(id+':'+d), input.settings)) return true
     if (on(date)) return true                                   // already standing elsewhere that day
     if (wd === 1 && (on(addDays(date, -1)) || on(addDays(date, -2))
       || baseWeekend[id] === addDays(date, -1) || baseWeekend[id] === addDays(date, -2))) return true  // rule 2
@@ -164,7 +169,8 @@ export function auditRota(input: {
   const fridayVarianceNow = fridayVariance()
 
   const weekdays = input.assignments
-    .filter(a => isoWeekday(a.watch_date) < 6)
+    .filter(a => isoWeekday(a.watch_date) < 6 && !(structure === 'fri_sat_sun_block' && isoWeekday(a.watch_date) === 5)
+      && !input.fixed?.has(a.lane_id+':'+a.watch_date))
     .sort((x, y) => cmp(x.watch_date, y.watch_date) || cmp(x.lane_id, y.lane_id))
   const improvable: AuditSwap[] = []
   const maxPairs = input.maxPairs ?? 200_000

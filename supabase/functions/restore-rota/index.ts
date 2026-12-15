@@ -107,7 +107,7 @@ Deno.serve(async req => {
         const pending = 'pending-restore'
         patch.versions = existing => [
           ...existing,
-          { id: pending, start_date: v.start_date, end_date: v.end_date, generated_at: new Date().toISOString() },
+          { id: pending, rota_snapshot: v.rota_snapshot, start_date: v.start_date, end_date: v.end_date, generated_at: new Date().toISOString() },
         ]
         patch.assignments = existing => [
           ...existing,
@@ -118,7 +118,7 @@ Deno.serve(async req => {
       const participants = [...new Set(
         inputs.lanes.flatMap(l => inputs.crew.filter(c => c.eligible && c.department && l.departments.includes(c.department)).map(c => c.id)),
       )]
-      scores = globalScores(base.ledger, participants)
+      scores = globalScores(base.ledger, [...participants,...Object.keys(base.ledger)])
       estimated = base.estimated
     }
 

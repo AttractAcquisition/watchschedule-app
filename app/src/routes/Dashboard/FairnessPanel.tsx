@@ -112,7 +112,7 @@ function FairnessTable({ members, ledgerByKey, rate, leaveByCrew }: { members: C
 
 function FragmentRow({ crew, row, score, band, rate, leave, expanded, onToggle }: { crew: Crew; row: LedgerRow | undefined; score: number | null; band: ReturnType<typeof scoreBand> | null; rate: number; leave: string | null; expanded: boolean; onToggle: () => void }) {
   const share = row ? fairShare(row, rate) : null
-  const diff = row && share != null ? row.total_watches - share : null
+  const diff = row?.weighted ? row.deviation ?? null : row && share != null ? row.total_watches - share : null
   return (
     <>
       <tr className="border-t border-ws-line first:border-t-0">
@@ -139,9 +139,9 @@ function FragmentRow({ crew, row, score, band, rate, leave, expanded, onToggle }
             <dl className="grid grid-cols-2 gap-x-ws-6 gap-y-ws-2 sm:grid-cols-5 text-ws-sm">
               {[
                 ['Total watches', row?.total_watches ?? 0],
-                ['Days available', (row?.weekday_opportunities ?? 0) + (row?.weekend_opportunities ?? 0)],
-                ['Fair share for those days', share != null ? share.toFixed(1) : '—'],
-                ['Difference', diff != null ? `${diff > 0 ? '+' : ''}${diff.toFixed(1)}` : '—'],
+                [row?.weighted ? 'Recorded opportunities' : 'Days available', (row?.weekday_opportunities ?? 0) + (row?.weekend_opportunities ?? 0)],
+                ...(row?.weighted ? [] : [['Fair share for those days', share != null ? share.toFixed(1) : '—']]),
+                [row?.weighted ? 'Weighted difference (points)' : 'Difference', diff != null ? `${diff > 0 ? '+' : ''}${diff.toFixed(1)}` : '—'],
                 ['Vessel comparison', row?.balance === 'over' ? 'Above fair share' : row?.balance === 'under' ? 'Below fair share' : 'Balanced'],
                 ['Weekends', row?.weekend_watches ?? 0],
                 ['Fridays', row?.friday_watches ?? 0],
@@ -154,6 +154,13 @@ function FragmentRow({ crew, row, score, band, rate, leave, expanded, onToggle }
                 </div>
               ))}
             </dl>
+            {row?.counted && <details className="mt-ws-3 text-ws-xs text-ws-text-muted">
+              <summary className="cursor-pointer text-ws-gold">Review availability and imported history</summary>
+              <p>Available from {crew.available_from ?? 'unknown'}. Each scheduled date counts once across eligible lanes. Leave, paused days and dates outside the rotation can reduce this total.</p>
+              <p>Recorded dates ({row.counted.length}): {row.counted.join(', ') || 'None'}</p>
+              <p>Estimated dates: {row.estimatedDates?.join(', ') || 'None identified'}</p>
+              <p>Difference between ledger and identifiable dates: {row.weekday_opportunities + row.weekend_opportunities - row.counted.length}. Older imports and opening balances can lack individual dates.</p>
+            </details>}
           </td>
         </tr>
       )}

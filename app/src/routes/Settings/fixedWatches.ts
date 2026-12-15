@@ -28,13 +28,15 @@ export interface EvaluatedPin {
 export interface PinPreview {
   start_date: string
   end_date: string
+  revision?: number
+  manual_dates?: string[]
   pins: EvaluatedPin[]
 }
 
 /** What generation would do with the pins as they stand. Writes nothing. */
-export async function previewPins(regenerate: boolean): Promise<PinPreview> {
+export async function previewPins(regenerate: boolean, range?: unknown): Promise<PinPreview> {
   const { data, error } = await supabase.functions.invoke<PinPreview & { error?: string }>('generate-schedule', {
-    body: { preview_pins: true, regenerate },
+    body: { preview_pins: true, regenerate, window: range },
   })
   if (error) {
     const context = (error as { context?: Response }).context
@@ -42,7 +44,7 @@ export async function previewPins(regenerate: boolean): Promise<PinPreview> {
     throw new Error(payload?.error ?? "Couldn't check the fixed watches just now.")
   }
   if (data?.error) throw new Error(data.error)
-  return { start_date: data?.start_date ?? '', end_date: data?.end_date ?? '', pins: data?.pins ?? [] }
+  return { revision:data?.revision, manual_dates:data?.manual_dates, start_date: data?.start_date ?? '', end_date: data?.end_date ?? '', pins: data?.pins ?? [] }
 }
 
 /** Record the captain's consent for one pin. Only codes the server reported. */

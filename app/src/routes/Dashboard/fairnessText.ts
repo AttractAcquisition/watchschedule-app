@@ -14,6 +14,10 @@ export function formatFairnessText(data: DashboardData, vesselName: string): str
       const r = ledger.get(c.id)!
       const score = r.fairness_score == null ? '—' : Math.round(r.fairness_score) + '%'
       const days = r.weekday_opportunities + r.weekend_opportunities
+      if (r.weighted) {
+        lines.push(`- ${c.full_name}: ${score} (weighted balance ${r.deviation?.toFixed(2) ?? '—'} points, ${r.total_watches} watches, ${days} opportunities, ${r.weekend_watches} weekend days, ${r.friday_watches} Fridays)`)
+        continue
+      }
       lines.push(`- ${c.full_name}: ${score} (${r.balance ?? 'not rated'} fair share; watches ${r.total_watches} of a fair ${fairShare(r, rate).toFixed(1)} for ${days} available days; wknd ${r.weekend_watches}, Fri ${r.friday_watches})`)
     }
   }

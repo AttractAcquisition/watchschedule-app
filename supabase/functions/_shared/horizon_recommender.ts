@@ -23,6 +23,7 @@ export interface HorizonRecommendation {
 }
 
 export function recommendHorizon(input: {
+  stoodBefore?: Set<string>
   startDate: string
   settings: ScheduleSettings
   lanes: RotaLane[]

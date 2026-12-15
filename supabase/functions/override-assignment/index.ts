@@ -11,6 +11,7 @@
 // numbers are the ordinary replay (rota_data + rota_v2), not a second formula.
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { rotaContext, loadRotaInputs, loadGlobalBase, validISODate, visibleVersions } from '../_shared/rota_data.ts'
+import { restConflict, signedOff } from '../_shared/duty_rules.ts'
 import { canonicalHistory, globalScores, versionOwner, type HistoricalAssignment, type RotaLane, type ScheduleVersion } from '../_shared/rota_v2.ts'
 import { isoWeekday } from '../_shared/fairness_engine.ts'
 import { blockFor, checkOverride, resolveVersionLane, FAR_FUTURE, type OverrideCrew, type Violation } from '../_shared/manual_override.ts'
@@ -47,7 +48,7 @@ Deno.serve(async req => {
     // must be possible. Same per-date winner rule as the fairness replay.
     const [{ data: scheduleRowsAll, error: se }, { data: settings, error: we }] = await Promise.all([
       admin.from('schedules').select('id,start_date,end_date,generated_at,rota_snapshot,is_current').eq('vessel_id', vesselId),
-      admin.from('watch_settings').select('weekend_structure').eq('vessel_id', vesselId).maybeSingle(),
+      admin.from('watch_settings').select('weekend_structure,min_rest_days,weekly_watch_cap').eq('vessel_id', vesselId).maybeSingle(),
     ])
     if (se) throw se
     if (we) throw we
@@ -111,10 +112,17 @@ Deno.serve(async req => {
     const stood = (crewId: string, date: string) => standing.has(`${crewId}:${date}`)
 
     const current = scheduleRows.find(r => r.lane_id === targetLaneId && r.watch_date === days[0])?.crew_id as string | undefined
-    const check = (crew: OverrideCrew) => checkOverride({
+    const check = (crew: OverrideCrew) => {
+      const result = checkOverride({
       crew, days, laneDepartments: lane.departments, laneLabel: lane.label, structure,
-      leave: inputs.leave, scheduled, stood,
-    })
+        leave: inputs.leave, scheduled, stood,
+      })
+      const person = inputs.crew.find(c => c.id === crew.id)
+      if (person && days.some(d => signedOff(person,d))) result.blockers.push({code:'signed_off',message:'Outside this crew member’s service dates.'})
+      const rest = restConflict(days, d => stood(crew.id,d), {...settings,weekend_structure:structure})
+      if (rest && days.some(d => d >= new Date().toISOString().slice(0,10))) result.blockers.push({code:'rest',message:rest})
+      return result
+    }
     const context = {
       schedule_id: schedule.id, lane_id: targetLaneId, lane_label: lane.label, lane_departments: lane.departments,
       days, current_crew_id: current ?? null,
@@ -175,7 +183,7 @@ Deno.serve(async req => {
       ...scheduleRows.filter(r => !replaced.has(`${r.lane_id}:${r.watch_date}`)).map(r => r.crew_id as string),
       ...assignments.map(a => a.crew_id),
     ])]
-    const scores = globalScores(patched.ledger, participants)
+    const scores = globalScores(patched.ledger, [...participants,...Object.keys(patched.ledger)])
 
     const { error: applyError } = await admin.rpc('apply_manual_override', {
       p_vessel: vesselId, p_revision: revision,

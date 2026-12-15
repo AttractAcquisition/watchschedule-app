@@ -35,6 +35,7 @@ export function ListView({ data, start, end }: { data: DashboardData; start: str
                 ) : r.lanes.map((l) => (
                   <td key={l.laneId} className="px-ws-3 py-ws-2 text-ws-text">
                     {l.name ?? (r.scheduled ? <span className="text-ws-alert">⚠ Gap — no eligible crew</span> : <span className="text-ws-text-faint">—</span>)}
+                    {l.name && <details className="text-ws-xs text-ws-text-muted"><summary className="cursor-pointer">Why this watch?</summary>{data.assignments.find(a=>a.lane_id===l.laneId && a.watch_date===r.date)?.reason ?? 'No recorded reason for this watch.'}</details>}
                     {l.manual && <span className="ml-ws-2 text-ws-xs text-ws-text-muted">(changed by hand)</span>}
                   </td>
                 ))}
@@ -68,7 +69,9 @@ export function CrewView({ data, start, end }: { data: DashboardData; start: str
                 const wd = parseISO(w.date).getDay()
                 return (
                   <li key={w.date + w.lane} className={`rounded-ws-sm px-ws-2 py-px font-mono text-ws-xs text-ws-text ${wd === 0 || wd === 6 ? 'bg-ws-navy' : 'bg-ws-steel-3'} ${wd === 5 ? 'border-l-2 border-l-ws-gold-dim' : ''}`}>
-                    {dayLabel(w.date)}{multi ? ` · ${w.lane}` : ''}
+                    <details><summary className="cursor-pointer">{dayLabel(w.date)}{multi ? ` · ${w.lane}` : ''}</summary>
+                      {data.assignments.find(a=>a.crew_id===r.crewId && a.watch_date===w.date)?.reason ?? 'No recorded reason for this watch.'}
+                    </details>
                   </li>
                 )
               })}
