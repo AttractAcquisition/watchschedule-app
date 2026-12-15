@@ -1061,6 +1061,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_whats_new: {
+        Args: { p_user_id: string; p_release: string }
+        Returns: boolean
+      }
       apply_manual_override: {
         Args: { p_plan: Json; p_revision: number; p_vessel: string }
         Returns: undefined
