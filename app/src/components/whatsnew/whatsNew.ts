@@ -18,7 +18,7 @@ export const WHATS_NEW_ITEMS: { title: string; body: string }[] = [
 
 const key = (userId: string) => `ws_whatsnew_${userId}`
 export const hasSeenWhatsNew = (userId: string): boolean => {
-  try { return localStorage.getItem(key(userId)) === WHATS_NEW_VERSION } catch { return true }
+  try { return localStorage.getItem(key(userId)) === WHATS_NEW_VERSION } catch { return false }
 }
 export const markWhatsNewSeen = (userId: string) => {
   try { localStorage.setItem(key(userId), WHATS_NEW_VERSION) } catch { /* storage blocked */ }
